@@ -1,0 +1,4 @@
+c	net/minecraft/client/gui/GuiSleep	net/minecraft/client/c/GuiSleep
+c	net/minecraft/client/gui/GuiPastWorlds	net/minecraft/client/c/GuiPastWorlds
+c	net/minecraft/game/item/ItemBed	net/minecraft/a/b/ItemBed
+c	net/minecraft/game/level/block/BlockBed	net/minecraft/a/a/b/BlockBed

@@ -1,0 +1,16 @@
+# Portable JDK, RetroMCP workspace, and Mojang assets/jars
+tools/
+workspace/
+resources/
+
+# Built release binaries (attach to GitHub Releases instead of committing)
+dist/
+
+# Runtime saves and user config
+inbedev-saves/
+options.txt
+
+# Compiled test artifacts
+tests/*.class
+tests/tmp-*/
+tests/launch_*.txt

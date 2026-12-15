@@ -1,0 +1,2232 @@
+--- a/net/minecraft/client/ChatLine.java
++++ b/net/minecraft/client/ChatLine.java
+@@ -1,5 +1,11 @@
+ package net.minecraft.client;
+ 
+ public final class ChatLine {
++	public String message;
+ 	public int updateCounter;
++
++	public ChatLine(String var1) {
++		this.message = var1;
++		this.updateCounter = 0;
++	}
+ }
+--- a/net/minecraft/client/GameSettings.java
++++ b/net/minecraft/client/GameSettings.java
+@@ -23,7 +23,7 @@
+ 	public KeyBinding keyBindBack = new KeyBinding("Back", 31);
+ 	public KeyBinding keyBindRight = new KeyBinding("Right", 32);
+ 	public KeyBinding keyBindJump = new KeyBinding("Jump", 57);
+-	public KeyBinding keyBindInventory = new KeyBinding("Inventory", 23);
++	public KeyBinding keyBindInventory = new KeyBinding("Inventory", 18);
+ 	public KeyBinding keyBindDrop = new KeyBinding("Drop", 16);
+ 	private KeyBinding keyBindChat = new KeyBinding("Chat", 20);
+ 	public KeyBinding keyBindToggleFog = new KeyBinding("Toggle fog", 33);
+--- a/net/minecraft/client/GuiMainMenu.java
++++ b/net/minecraft/client/GuiMainMenu.java
+@@ -1,9 +1,11 @@
+ package net.minecraft.client;
+ 
++import java.io.File;
++import java.util.List;
+ import net.minecraft.client.gui.GuiButton;
+-import net.minecraft.client.gui.GuiLoadLevel;
+ import net.minecraft.client.gui.GuiNewLevel;
+ import net.minecraft.client.gui.GuiOptions;
++import net.minecraft.client.gui.GuiPastWorlds;
+ import net.minecraft.client.gui.GuiScreen;
+ import net.minecraft.client.render.Tessellator;
+ import org.lwjgl.opengl.GL11;
+@@ -11,8 +13,11 @@
+ 
+ public final class GuiMainMenu extends GuiScreen {
+ 	private float updateCounter = 0.0F;
+-	private String[] splashes = new String[]{"Pre-beta!", "As seen on TV!", "Awesome!", "100% pure!", "May contain nuts!", "Better than Prey!", "More polygons!", "Sexy!", "Limited edition!", "Flashing letters!", "Made by Notch!", "Coming soon!", "Best in class!", "When it\'s finished!", "Absolutely dragon free!", "Excitement!", "More than 5000 sold!", "One of a kind!", "700+ hits on YouTube!", "Indev!", "Spiders everywhere!", "Check it out!", "Holy cow, man!", "It\'s a game!", "Made in Sweden!", "Uses LWJGL!", "Reticulating splines!", "Minecraft!", "Yaaay!", "Alpha version!", "Singleplayer!", "Keyboard compatible!", "Undocumented!", "Ingots!", "Exploding creepers!", "That\'s not a moon!", "l33t!", "Create!", "Survive!", "Dungeon!", "Exclusive!", "The bee\'s knees!", "Down with O.P.P.!", "Closed source!", "Classy!", "Wow!", "Not on steam!", "9.95 euro!", "Half price!", "Oh man!", "Check it out!", "Awesome community!", "Pixels!", "Teetsuuuuoooo!", "Kaaneeeedaaaa!", "Now with difficulty!", "Enhanced!", "90% bug free!", "Pretty!", "12 herbs and spices!", "Fat free!", "Absolutely no memes!", "Free dental!", "Ask your doctor!", "Minors welcome!", "Cloud computing!", "Legal in Finland!", "Hard to label!", "Technically good!", "Bringing home the bacon!", "Indie!", "GOTY!", "Ceci n\'est pas une title screen!", "Euclidian!", "Now in 3D!", "Inspirational!", "Herregud!", "Complex cellular automata!", "Yes, sir!", "Played by cowboys!", "OpenGL 1.1!", "Thousands of colors!", "Try it!", "Age of Wonders is better!", "Try the mushroom stew!", "Sensational!", "Hot tamale, hot hot tamale!", "Play him off, keyboard cat!", "Guaranteed!", "Macroscopic!", "Bring it on!", "Random splash!", "Call your mother!", "Monster infighting!", "Loved by millions!", "Ultimate edition!", "Freaky!", "You\'ve got a brand new key!", "Water proof!", "Uninflammable!", "Whoa, dude!", "All inclusive!", "Tell your friends!", "NP is not in P!", "Notch <3 Ez!", "Music by C418!"};
+-	private String currentSplash = this.splashes[(int)(Math.random() * (double)this.splashes.length)];
++	private String[] splashes = new String[]{"Inbedev!", "Sleep to save!", "Sweet dreams!", "Don\'t forget your bed!", "One world at a time!", "Pre-beta!", "Now with beds!", "Music by C418!"};
++	private String currentSplash = "Sleep to save!";
++	private boolean hasSave = false;
++	private int pastWorldCount = 0;
++	private InbedevTexture bgTexture = null;
+ 
+ 	public final void updateScreen() {
+ 		this.updateCounter += 0.01F;
+@@ -23,13 +28,39 @@
+ 
+ 	public final void initGui() {
+ 		this.controlList.clear();
+-		this.controlList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 48, "Generate new level..."));
+-		this.controlList.add(new GuiButton(2, this.width / 2 - 100, this.height / 4 + 72, "Load level.."));
+-		this.controlList.add(new GuiButton(3, this.width / 2 - 100, this.height / 4 + 96, "Play tutorial level"));
+-		this.controlList.add(new GuiButton(0, this.width / 2 - 100, this.height / 4 + 120 + 12, "Options..."));
+-		((GuiButton)this.controlList.get(2)).enabled = false;
+-		if(this.mc.session == null) {
+-			((GuiButton)this.controlList.get(1)).enabled = false;
++		this.hasSave = InbedevSaveManager.hasWorldSave(this.mc.mcDataDir);
++		List var1 = InbedevSaveManager.listPreviousWorldScreenshots(this.mc.mcDataDir);
++		this.pastWorldCount = var1.size();
++		this.reloadBackgroundTexture();
++		this.controlList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 48, "Continue"));
++		GuiButton var2 = new GuiButton(2, this.width / 2 - 100, this.height / 4 + 84, this.pastWorldCount > 0 ? "Past Worlds (" + this.pastWorldCount + ")" : "Past Worlds (None yet)");
++		var2.enabled = this.pastWorldCount > 0;
++		this.controlList.add(var2);
++		this.controlList.add(new GuiButton(0, this.width / 2 - 100, this.height / 4 + 108, "Options..."));
++	}
++
++	private void reloadBackgroundTexture() {
++		File var1 = InbedevSaveManager.getScreenshotFile(this.mc.mcDataDir);
++		if(var1.exists() && var1.isFile() && var1.length() > 0L) {
++			if(this.bgTexture == null || this.bgTexture.lastModified != var1.lastModified()) {
++				if(this.bgTexture != null) {
++					this.bgTexture.dispose();
++					this.bgTexture = null;
++				}
++
++				this.bgTexture = InbedevTexture.loadFromFile(var1, 1024);
++			}
++		} else if(this.bgTexture != null) {
++			this.bgTexture.dispose();
++			this.bgTexture = null;
++		}
++
++	}
++
++	public final void onGuiClosed() {
++		if(this.bgTexture != null) {
++			this.bgTexture.dispose();
++			this.bgTexture = null;
+ 		}
+ 
+ 	}
+@@ -40,17 +71,31 @@
+ 		}
+ 
+ 		if(var1.id == 1) {
+-			this.mc.displayGuiScreen(new GuiNewLevel(this));
++			if(InbedevSaveManager.hasWorldSave(this.mc.mcDataDir)) {
++				if(this.mc.loadCurrentWorld()) {
++					this.mc.displayGuiScreen((GuiScreen)null);
++					this.mc.setIngameFocus();
++				}
++			} else {
++				this.mc.generateDefaultLevel();
++				this.mc.displayGuiScreen((GuiScreen)null);
++			}
+ 		}
+ 
+-		if(this.mc.session != null && var1.id == 2) {
+-			this.mc.displayGuiScreen(new GuiLoadLevel(this));
++		if(var1.id == 2 && this.pastWorldCount > 0) {
++			this.mc.displayGuiScreen(new GuiPastWorlds(this));
+ 		}
+ 
+ 	}
+ 
+ 	public final void drawScreen(int var1, int var2, float var3) {
+-		this.drawDefaultBackground();
++		if(this.bgTexture != null) {
++			this.bgTexture.drawCover(this.width, this.height);
++			drawGradientRect(0, 0, this.width, this.height, 1426063360, -1728053248);
++		} else {
++			this.drawDefaultBackground();
++		}
++
+ 		Tessellator var4 = Tessellator.instance;
+ 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, this.mc.renderEngine.getTexture("/gui/logo.png"));
+ 		GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+@@ -64,16 +109,19 @@
+ 		GL11.glScalef(var15, var15, var15);
+ 		drawCenteredString(this.fontRenderer, this.currentSplash, 0, -8, 16776960);
+ 		GL11.glPopMatrix();
++		String var5 = this.hasSave ? "Resume your current world" : "No world yet - click Continue to create one";
++		drawCenteredString(this.fontRenderer, var5, this.width / 2, this.height / 4 + 72, 14737632);
+ 		String var16 = "Copyright Mojang Specifications. Do not distribute.";
+ 		drawString(this.fontRenderer, var16, this.width - this.fontRenderer.getStringWidth(var16) - 2, this.height - 10, 16777215);
++		drawString(this.fontRenderer, "Minecraft Inbedev (in-20100223)", 2, 2, 16777215);
+ 		long var7 = Runtime.getRuntime().maxMemory();
+ 		long var9 = Runtime.getRuntime().totalMemory();
+ 		long var11 = Runtime.getRuntime().freeMemory();
+ 		long var13 = var7 - var11;
+ 		var16 = "Free memory: " + var13 * 100L / var7 + "% of " + var7 / 1024L / 1024L + "MB";
+-		drawString(this.fontRenderer, var16, this.width - this.fontRenderer.getStringWidth(var16) - 2, 2, 8421504);
++		drawString(this.fontRenderer, var16, this.width - this.fontRenderer.getStringWidth(var16) - 2, 2, 12632256);
+ 		var16 = "Allocated memory: " + var9 * 100L / var7 + "% (" + var9 / 1024L / 1024L + "MB)";
+-		drawString(this.fontRenderer, var16, this.width - this.fontRenderer.getStringWidth(var16) - 2, 12, 8421504);
++		drawString(this.fontRenderer, var16, this.width - this.fontRenderer.getStringWidth(var16) - 2, 12, 12632256);
+ 		super.drawScreen(var1, var2, var3);
+ 	}
+ }
+--- a/net/minecraft/client/Minecraft.java
++++ b/net/minecraft/client/Minecraft.java
+@@ -4,6 +4,8 @@
+ import java.awt.Component;
+ import java.io.BufferedReader;
+ import java.io.File;
++import java.io.FileInputStream;
++import java.io.IOException;
+ import java.io.InputStreamReader;
+ import java.net.URL;
+ import java.nio.ByteBuffer;
+@@ -44,6 +46,7 @@
+ import net.minecraft.game.level.block.Block;
+ import net.minecraft.game.level.generator.LevelGenerator;
+ import net.minecraft.game.physics.MovingObjectPosition;
++import util.IProgressUpdate;
+ import org.lwjgl.BufferUtils;
+ import org.lwjgl.LWJGLException;
+ import org.lwjgl.Sys;
+@@ -188,7 +191,7 @@
+ 				Display.setDisplayMode(new DisplayMode(this.displayWidth, this.displayHeight));
+ 			}
+ 
+-			Display.setTitle("Minecraft Minecraft Indev");
++			Display.setTitle("Minecraft Inbedev");
+ 
+ 			IntBuffer var24;
+ 			try {
+@@ -245,27 +248,32 @@
+ 			this.glCapabilities = new OpenGlCapsChecker();
+ 			String var3 = "minecraft";
+ 			String var26 = System.getProperty("user.home", ".");
+-			int[] var10001 = EnumOSMappingHelper.osValues;
+-			String var4 = System.getProperty("os.name").toLowerCase();
++			String var32 = System.getProperty("inbedev.gameDir");
+ 			File var27;
+-			switch(var10001[(var4.contains("win") ? EnumOS.windows : (var4.contains("mac") ? EnumOS.macos : (var4.contains("solaris") ? EnumOS.solaris : (var4.contains("sunos") ? EnumOS.solaris : (var4.contains("linux") ? EnumOS.linux : (var4.contains("unix") ? EnumOS.linux : EnumOS.unknown)))))).ordinal()]) {
+-			case 1:
+-			case 2:
+-				var27 = new File(var26, '.' + var3 + '/');
+-				break;
+-			case 3:
+-				var4 = System.getenv("APPDATA");
+-				if(var4 != null) {
+-					var27 = new File(var4, "." + var3 + '/');
+-				} else {
++			if(var32 != null && var32.trim().length() > 0) {
++				var27 = new File(var32);
++			} else {
++				int[] var10001 = EnumOSMappingHelper.osValues;
++				String var4 = System.getProperty("os.name").toLowerCase();
++				switch(var10001[(var4.contains("win") ? EnumOS.windows : (var4.contains("mac") ? EnumOS.macos : (var4.contains("solaris") ? EnumOS.solaris : (var4.contains("sunos") ? EnumOS.solaris : (var4.contains("linux") ? EnumOS.linux : (var4.contains("unix") ? EnumOS.linux : EnumOS.unknown)))))).ordinal()]) {
++				case 1:
++				case 2:
+ 					var27 = new File(var26, '.' + var3 + '/');
+-				}
+-				break;
+-			case 4:
+-				var27 = new File(var26, "Library/Application Support/" + var3);
+-				break;
+-			default:
+-				var27 = new File(var26, var3 + '/');
++					break;
++				case 3:
++					var4 = System.getenv("APPDATA");
++					if(var4 != null) {
++						var27 = new File(var4, "." + var3 + '/');
++					} else {
++						var27 = new File(var26, '.' + var3 + '/');
++					}
++					break;
++				case 4:
++					var27 = new File(var26, "Library/Application Support/" + var3);
++					break;
++				default:
++					var27 = new File(var26, var3 + '/');
++				}
+ 			}
+ 
+ 			if(!var27.exists() && !var27.mkdirs()) {
+@@ -641,6 +649,10 @@
+ 										var2 = Block.stone.blockID;
+ 									}
+ 
++									if(var2 == Block.bed.blockID) {
++										var2 = Item.bed.shiftedIndex;
++									}
++
+ 									this.thePlayer.inventory.getFirstEmptyStack(var2);
+ 								}
+ 							}
+@@ -797,29 +809,109 @@
+ 
+ 	}
+ 
++	public final void generateDefaultLevel() {
++		this.generateLevel(1, 0, 1, 0, "Inbedev World");
++	}
++
+ 	public final void generateLevel(int var1, int var2, int var3, int var4) {
++		this.generateLevel(1, 0, 1, 0, "Inbedev World");
++	}
++
++	public final void generateLevel(int var1, int var2, int var3, int var4, String var5Name) {
++		this.archivePreviousWorldBeforeOverwrite();
+ 		this.setLevel((World)null);
+ 		System.gc();
+ 		String var5 = this.session != null ? this.session.username : "anonymous";
+ 		LevelGenerator var6 = new LevelGenerator(this.loadingScreen);
+-		var6.islandGen = var3 == 1;
+-		var6.floatingGen = var3 == 2;
+-		var6.flatGen = var3 == 3;
+-		var6.levelType = var4;
++		// Always generate Indev's default world: Island (type=1), Square (shape=0), Normal (size=1 -> 256x256x64), Normal theme (0)
++		var1 = 1;
++		var2 = 0;
++		var3 = 1;
++		var4 = 0;
++		var6.islandGen = true;
++		var6.floatingGen = false;
++		var6.flatGen = false;
++		var6.levelType = 0;
+ 		var1 = 128 << var1;
+ 		var3 = var1;
+ 		short var8 = 64;
+-		if(var2 == 1) {
+-			var1 /= 2;
+-			var3 <<= 1;
+-		} else if(var2 == 2) {
+-			var1 /= 2;
+-			var3 = var1;
+-			var8 = 256;
+-		}
+ 
+ 		World var7 = var6.generate(var5, var1, var3, var8);
++		var7.name = var5Name != null && var5Name.trim().length() > 0 ? var5Name.trim() : "Inbedev World";
++		var7.saveFolderName = InbedevSaveManager.SAVES_DIR_NAME;
+ 		this.setLevel(var7);
++		this.saveCurrentWorld(true, "World created and saved!");
++	}
++
++	public final void saveCurrentWorldOnWakeUp() {
++		this.saveCurrentWorld(true, "Good morning! World saved.");
++	}
++
++	private void archivePreviousWorldBeforeOverwrite() {
++		if(this.mcDataDir != null) {
++			if(this.theWorld != null && this.entityRenderer != null) {
++				File var1 = InbedevSaveManager.getNextPreviousWorldScreenshotFile(this.mcDataDir);
++				this.entityRenderer.captureIsometricScreenshot(var1, true);
++			} else if(InbedevSaveManager.hasWorldSave(this.mcDataDir)) {
++				try {
++					InbedevSaveManager.archiveExistingScreenshotIfPresent(this.mcDataDir);
++				} catch (IOException var2) {
++					var2.printStackTrace();
++				}
++			}
++		}
++
++	}
++
++	public final void saveCurrentWorld(boolean var1, String var2) {
++		if(this.theWorld != null && this.mcDataDir != null) {
++			try {
++				InbedevSaveManager.saveSingleWorld(this.mcDataDir, this.theWorld, new PlayerLoader(this, (IProgressUpdate)null));
++				if(this.entityRenderer != null) {
++					this.entityRenderer.captureIsometricScreenshot(InbedevSaveManager.getScreenshotFile(this.mcDataDir), var1);
++				}
++
++				if(var2 != null && this.ingameGUI != null) {
++					this.ingameGUI.addChatMessage(var2);
++				}
++			} catch (IOException var4) {
++				var4.printStackTrace();
++				if(this.ingameGUI != null) {
++					this.ingameGUI.addChatMessage("Failed to save world!");
++				}
++			}
++		}
++
++	}
++
++	public final boolean loadCurrentWorld() {
++		if(this.mcDataDir == null || !InbedevSaveManager.hasWorldSave(this.mcDataDir)) {
++			return false;
++		} else {
++			File var1 = InbedevSaveManager.getSaveFile(this.mcDataDir);
++
++			try {
++				FileInputStream var2 = new FileInputStream(var1);
++
++				World var3;
++				try {
++					var3 = (new PlayerLoader(this, this.loadingScreen)).load(var2);
++				} finally {
++					var2.close();
++				}
++
++				var3.saveFolderName = InbedevSaveManager.SAVES_DIR_NAME;
++				if(var3.name == null || var3.name.trim().length() == 0) {
++					var3.name = "Inbedev World";
++				}
++
++				this.setLevel(var3);
++				return true;
++			} catch (IOException var8) {
++				var8.printStackTrace();
++				return false;
++			}
++		}
+ 	}
+ 
+ 	public final void setLevel(World var1) {
+@@ -827,15 +919,7 @@
+ 			this.theWorld.setLevel();
+ 		}
+ 
+-		try {
+-			BufferedReader var2 = new BufferedReader(new InputStreamReader((new URL(this.mcApplet.getDocumentBase() + "?n=" + this.session.username + "&i=" + this.session.sessionId)).openStream()));
+-			Integer.parseInt(var2.readLine());
+-			var2.close();
+-			if(this.mcApplet.getDocumentBase().toString().startsWith("http://www.minecraft.net/") || this.mcApplet.getDocumentBase().toString().startsWith("http://minecraft.net/")) {
+-				this.theWorld = var1;
+-			}
+-		} catch (Throwable var3) {
+-		}
++		this.theWorld = var1;
+ 
+ 		if(var1 != null) {
+ 			var1.load();
+--- a/net/minecraft/client/ThreadDownloadResources.java
++++ b/net/minecraft/client/ThreadDownloadResources.java
+@@ -26,6 +26,7 @@
+ 	}
+ 
+ 	public final void run() {
++		this.loadLocalResources(this.resourcesFolder, "");
+         try {
+             ArrayList<String> list = new ArrayList<String>();
+             URL url = new URL("http://www.minecraft.net/resources/");
+@@ -106,6 +107,37 @@
+ 
+ 	}
+ 
++	private void loadLocalResources(File var1, String var2) {
++		if(var1 != null && var1.exists() && var1.isDirectory()) {
++			File[] var3 = var1.listFiles();
++			if(var3 != null) {
++				for(int var4 = 0; var4 < var3.length; ++var4) {
++					if(this.closing) {
++						return;
++					}
++
++					File var5 = var3[var4];
++					String var6 = var2.length() == 0 ? var5.getName() : var2 + "/" + var5.getName();
++					if(var5.isDirectory()) {
++						this.loadLocalResources(var5, var6);
++					} else {
++						int var7 = var6.indexOf("/");
++						if(var7 > 0) {
++							String var8 = var6.substring(0, var7);
++							String var9 = var6.substring(var7 + 1);
++							if(var8.equalsIgnoreCase("sound") || var8.equalsIgnoreCase("newsound")) {
++								this.mc.sndManager.addSound(var9, var5);
++							} else if(var8.equalsIgnoreCase("music")) {
++								this.mc.sndManager.addMusic(var9, var5);
++							}
++						}
++					}
++				}
++			}
++		}
++
++	}
++
+ 	public final void closeMinecraft() {
+ 		this.closing = true;
+ 	}
+--- a/net/minecraft/client/gui/GuiGameOver.java
++++ b/net/minecraft/client/gui/GuiGameOver.java
+@@ -1,15 +1,21 @@
+ package net.minecraft.client.gui;
+ 
++import net.minecraft.client.InbedevSaveManager;
+ import net.minecraft.client.player.EntityPlayerSP;
+ import org.lwjgl.opengl.GL11;
+ 
+ public final class GuiGameOver extends GuiScreen {
++	private boolean leftWorld = false;
++
+ 	public final void initGui() {
+ 		this.controlList.clear();
+-		this.controlList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 72, "Generate new level..."));
+-		this.controlList.add(new GuiButton(2, this.width / 2 - 100, this.height / 4 + 96, "Load level.."));
+-		if(this.mc.session == null) {
+-			((GuiButton)this.controlList.get(1)).enabled = false;
++		this.leftWorld = this.mc.thePlayer != null && this.mc.thePlayer.diedAtWorldBorder;
++		if(this.leftWorld) {
++			this.controlList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 84, "Generate new world"));
++		} else {
++			GuiButton var1 = new GuiButton(3, this.width / 2 - 100, this.height / 4 + 84, "Respawn");
++			var1.enabled = InbedevSaveManager.hasWorldSave(this.mc.mcDataDir);
++			this.controlList.add(var1);
+ 		}
+ 
+ 	}
+@@ -18,16 +24,16 @@
+ 	}
+ 
+ 	protected final void actionPerformed(GuiButton var1) {
+-		if(var1.id == 0) {
+-			this.mc.displayGuiScreen(new GuiOptions(this, this.mc.options));
++		if(var1.id == 1 && this.leftWorld) {
++			this.mc.generateDefaultLevel();
++			this.mc.displayGuiScreen((GuiScreen)null);
+ 		}
+ 
+-		if(var1.id == 1) {
+-			this.mc.displayGuiScreen(new GuiNewLevel(this));
+-		}
+-
+-		if(this.mc.session != null && var1.id == 2) {
+-			this.mc.displayGuiScreen(new GuiLoadLevel(this));
++		if(var1.id == 3 && !this.leftWorld && InbedevSaveManager.hasWorldSave(this.mc.mcDataDir)) {
++			if(this.mc.loadCurrentWorld()) {
++				this.mc.displayGuiScreen((GuiScreen)null);
++				this.mc.setIngameFocus();
++			}
+ 		}
+ 
+ 	}
+@@ -36,12 +42,16 @@
+ 		drawGradientRect(0, 0, this.width, this.height, 1615855616, -1602211792);
+ 		GL11.glPushMatrix();
+ 		GL11.glScalef(2.0F, 2.0F, 2.0F);
+-		drawCenteredString(this.fontRenderer, "Game over!", this.width / 2 / 2, 30, 16777215);
++		drawCenteredString(this.fontRenderer, this.leftWorld ? "Left the world" : "Game over!", this.width / 2 / 2, 30, 16777215);
+ 		GL11.glPopMatrix();
+ 		FontRenderer var10000 = this.fontRenderer;
+ 		StringBuilder var10001 = (new StringBuilder()).append("Score: &e");
+ 		EntityPlayerSP var4 = this.mc.thePlayer;
+-		drawCenteredString(var10000, var10001.append(var4.getScore).toString(), this.width / 2, 100, 16777215);
++		drawCenteredString(var10000, var10001.append(var4.getScore).toString(), this.width / 2, 92, 16777215);
++		if(this.leftWorld) {
++			drawCenteredString(this.fontRenderer, "Your island will be archived to Past Worlds.", this.width / 2, 108, 14737632);
++		}
++
+ 		super.drawScreen(var1, var2, var3);
+ 	}
+ 
+--- a/net/minecraft/client/gui/GuiIngame.java
++++ b/net/minecraft/client/gui/GuiIngame.java
+@@ -151,7 +151,7 @@
+ 		RenderHelper.disableStandardItemLighting();
+ 		GL11.glDisable(GL11.GL_NORMALIZE);
+ 		if(this.mc.options.showFPS) {
+-			var4.drawStringWithShadow("Minecraft Indev (" + this.mc.debug + ")", 2, 2, 16777215);
++			var4.drawStringWithShadow("Minecraft Inbedev (" + this.mc.debug + ")", 2, 2, 16777215);
+ 			Minecraft var23 = this.mc;
+ 			var4.drawStringWithShadow(var23.renderGlobal.getDebugInfoRenders(), 2, 12, 16777215);
+ 			var23 = this.mc;
+@@ -167,13 +167,13 @@
+ 			var18 = "Allocated memory: " + var27 * 100L / var24 + "% (" + var27 / 1024L / 1024L + "MB)";
+ 			drawString(var4, var18, var3 - var4.getStringWidth(var18) - 2, 12, 14737632);
+ 		} else {
+-			var4.drawStringWithShadow("Minecraft Indev", 2, 2, 16777215);
++			var4.drawStringWithShadow("Minecraft Inbedev", 2, 2, 16777215);
+ 		}
+ 
+ 		for(var12 = 0; var12 < this.chatMessageList.size() && var12 < 10; ++var12) {
+-			if(((ChatLine)this.chatMessageList.get(var12)).updateCounter < 200) {
+-				this.chatMessageList.get(var12);
+-				var4.drawStringWithShadow((String)null, 2, var19 - 8 - var12 * 9 - 20, 16777215);
++			ChatLine var29 = (ChatLine)this.chatMessageList.get(var12);
++			if(var29.updateCounter < 200 && var29.message != null) {
++				var4.drawStringWithShadow(var29.message, 2, var19 - 48 - var12 * 10, 16777215);
+ 			}
+ 		}
+ 
+@@ -187,4 +187,13 @@
+ 		}
+ 
+ 	}
++
++	public final void addChatMessage(String var1) {
++		this.chatMessageList.add(0, new ChatLine(var1));
++
++		while(this.chatMessageList.size() > 10) {
++			this.chatMessageList.remove(this.chatMessageList.size() - 1);
++		}
++
++	}
+ }
+--- a/net/minecraft/client/gui/GuiIngameMenu.java
++++ b/net/minecraft/client/gui/GuiIngameMenu.java
+@@ -3,35 +3,16 @@
+ public final class GuiIngameMenu extends GuiScreen {
+ 	public final void initGui() {
+ 		this.controlList.clear();
+-		this.controlList.add(new GuiButton(0, this.width / 2 - 100, this.height / 4, "Options..."));
+-		this.controlList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 24, "Generate new level..."));
+-		this.controlList.add(new GuiButton(2, this.width / 2 - 100, this.height / 4 + 48, "Save level.."));
+-		this.controlList.add(new GuiButton(3, this.width / 2 - 100, this.height / 4 + 72, "Load level.."));
+-		this.controlList.add(new GuiButton(4, this.width / 2 - 100, this.height / 4 + 120, "Back to game"));
+-		if(this.mc.session == null) {
+-			((GuiButton)this.controlList.get(2)).enabled = false;
+-			((GuiButton)this.controlList.get(3)).enabled = false;
+-		}
+-
++		this.controlList.add(new GuiButton(0, this.width / 2 - 100, this.height / 4 + 24, "Options..."));
++		GuiButton var1 = new GuiButton(2, this.width / 2 - 100, this.height / 4 + 48, "Save level (Sleep in a bed)");
++		var1.enabled = false;
++		this.controlList.add(var1);
++		this.controlList.add(new GuiButton(4, this.width / 2 - 100, this.height / 4 + 96, "Back to game"));
+ 	}
+ 
+ 	protected final void actionPerformed(GuiButton var1) {
+ 		if(var1.id == 0) {
+ 			this.mc.displayGuiScreen(new GuiOptions(this, this.mc.options));
+-		}
+-
+-		if(var1.id == 1) {
+-			this.mc.displayGuiScreen(new GuiNewLevel(this));
+-		}
+-
+-		if(this.mc.session != null) {
+-			if(var1.id == 2) {
+-				this.mc.displayGuiScreen(new GuiSaveLevel(this));
+-			}
+-
+-			if(var1.id == 3) {
+-				this.mc.displayGuiScreen(new GuiLoadLevel(this));
+-			}
+ 		}
+ 
+ 		if(var1.id == 4) {
+--- a/net/minecraft/client/gui/GuiLoadLevel.java
++++ b/net/minecraft/client/gui/GuiLoadLevel.java
+@@ -2,22 +2,16 @@
+ 
+ import java.awt.Dialog;
+ import java.awt.FileDialog;
+-import java.io.BufferedReader;
+ import java.io.File;
+ import java.io.FileInputStream;
+ import java.io.IOException;
+-import java.io.InputStreamReader;
+-import java.net.URL;
++import net.minecraft.client.InbedevSaveManager;
+ import net.minecraft.client.PlayerLoader;
+ import net.minecraft.game.level.World;
+ 
+-public class GuiLoadLevel extends GuiScreen implements Runnable {
++public class GuiLoadLevel extends GuiScreen {
+ 	private GuiScreen parent;
+-	private boolean finished = false;
+-	private boolean loaded = false;
+-	private String[] levels = null;
+-	private String status = "";
+-	protected String title = "Load level";
++	protected String title = "Load world";
+ 	private boolean frozen = false;
+ 	private File selectedFile;
+ 
+@@ -27,10 +21,6 @@
+ 
+ 	public final void updateScreen() {
+ 		if(this.selectedFile != null) {
+-			if(!this.selectedFile.getName().endsWith(".mclevel")) {
+-				this.selectedFile = new File(this.selectedFile.getAbsolutePath() + ".mclevel");
+-			}
+-
+ 			this.openLevel(this.selectedFile);
+ 			this.selectedFile = null;
+ 			this.mc.displayGuiScreen((GuiScreen)null);
+@@ -38,75 +28,33 @@
+ 
+ 	}
+ 
+-	public void run() {
+-		try {
+-			this.status = "Getting level list..";
+-			URL var1 = new URL("http://" + this.mc.minecraftUri + "/listmaps.jsp?user=" + this.mc.session.username);
+-			BufferedReader var3 = new BufferedReader(new InputStreamReader(var1.openConnection().getInputStream()));
+-			this.levels = var3.readLine().split(";");
+-			if(this.levels.length >= 5) {
+-				this.setLevels(this.levels);
+-				this.loaded = true;
+-				return;
++	public void initGui() {
++		this.controlList.clear();
++		GuiButton var1 = new GuiButton(0, this.width / 2 - 100, this.height / 4 + 48, "Continue current world");
++		var1.enabled = InbedevSaveManager.hasWorldSave(this.mc.mcDataDir);
++		this.controlList.add(var1);
++		this.controlList.add(new GuiButton(6, this.width / 2 - 100, this.height / 4 + 96, "Cancel"));
++	}
++
++	protected final void actionPerformed(GuiButton var1) {
++		if(!this.frozen && var1.enabled) {
++			if(var1.id == 0 && InbedevSaveManager.hasWorldSave(this.mc.mcDataDir)) {
++				if(this.mc.loadCurrentWorld()) {
++					this.mc.displayGuiScreen((GuiScreen)null);
++					this.mc.setIngameFocus();
++				}
++			} else if(var1.id == 6) {
++				this.mc.displayGuiScreen(this.parent);
+ 			}
+-
+-			this.status = this.levels[0];
+-			this.finished = true;
+-		} catch (Exception var2) {
+-			var2.printStackTrace();
+-			this.status = "Failed to load levels";
+-			this.finished = true;
+ 		}
+ 
+ 	}
+ 
+-	protected void setLevels(String[] var1) {
+-		for(int var2 = 0; var2 < 5; ++var2) {
+-			((GuiButton)this.controlList.get(var2)).enabled = !var1[var2].equals("-");
+-			((GuiButton)this.controlList.get(var2)).displayString = var1[var2];
+-			((GuiButton)this.controlList.get(var2)).visible = true;
+-		}
+-
+-		((GuiButton)this.controlList.get(5)).visible = true;
++	protected FileDialog saveFileDialog() {
++		return new FileDialog((Dialog)null, "Load level", 0);
+ 	}
+ 
+-	public void initGui() {
+-		(new Thread(this)).start();
+-
+-		for(int var1 = 0; var1 < 5; ++var1) {
+-			this.controlList.add(new GuiButton(var1, this.width / 2 - 100, this.height / 6 + var1 * 24, "---"));
+-			((GuiButton)this.controlList.get(var1)).visible = false;
+-		}
+-
+-		this.controlList.add(new GuiButton(5, this.width / 2 - 100, this.height / 6 + 120 + 12, "Load file..."));
+-		this.controlList.add(new GuiButton(6, this.width / 2 - 100, this.height / 6 + 168, "Cancel"));
+-		((GuiButton)this.controlList.get(5)).visible = false;
+-	}
+-
+-	protected final void actionPerformed(GuiButton var1) {
+-		if(!this.frozen) {
+-			if(var1.enabled) {
+-				if(this.loaded && var1.id < 5) {
+-					this.openLevel(var1.id);
+-				}
+-
+-				if(this.finished || this.loaded && var1.id == 5) {
+-					this.frozen = true;
+-					GuiLevelDialog var2 = new GuiLevelDialog(this);
+-					var2.setDaemon(true);
+-					var2.start();
+-				}
+-
+-				if(this.finished || this.loaded && var1.id == 6) {
+-					this.mc.displayGuiScreen(this.parent);
+-				}
+-
+-			}
+-		}
+-	}
+-
+-	protected FileDialog saveFileDialog() {
+-		return new FileDialog((Dialog)null, "Load level", 0);
++	protected void setLevels(String[] var1) {
+ 	}
+ 
+ 	protected void openLevel(int var1) {
+@@ -116,11 +64,7 @@
+ 
+ 	public final void drawScreen(int var1, int var2, float var3) {
+ 		this.drawDefaultBackground();
+-		drawCenteredString(this.fontRenderer, this.title, this.width / 2, 20, 16777215);
+-		if(!this.loaded) {
+-			drawCenteredString(this.fontRenderer, this.status, this.width / 2, this.height / 2 - 4, 16777215);
+-		}
+-
++		drawCenteredString(this.fontRenderer, this.title, this.width / 2, 24, 16777215);
+ 		super.drawScreen(var1, var2, var3);
+ 	}
+ 
+@@ -133,6 +77,7 @@
+ 		} catch (IOException var3) {
+ 			var3.printStackTrace();
+ 		}
++
+ 	}
+ 
+ 	static File a(GuiLoadLevel var0, File var1) {
+--- a/net/minecraft/client/gui/GuiNewLevel.java
++++ b/net/minecraft/client/gui/GuiNewLevel.java
+@@ -1,15 +1,10 @@
+ package net.minecraft.client.gui;
++
++import net.minecraft.client.InbedevSaveManager;
+ 
+ public final class GuiNewLevel extends GuiScreen {
+ 	private GuiScreen prevGui;
+-	private String[] worldType = new String[]{"Inland", "Island", "Floating", "Flat"};
+-	private String[] worldShape = new String[]{"Square", "Long", "Deep"};
+-	private String[] worldSize = new String[]{"Small", "Normal", "Huge"};
+-	private String[] worldTheme = new String[]{"Normal", "Hell", "Paradise", "Woods"};
+-	private int selectedWorldType = 1;
+-	private int selectedWorldShape = 0;
+-	private int selectedWorldSize = 1;
+-	private int selectedWorldTheme = 0;
++	private boolean willOverwrite = false;
+ 
+ 	public GuiNewLevel(GuiScreen var1) {
+ 		this.prevGui = var1;
+@@ -17,44 +12,29 @@
+ 
+ 	public final void initGui() {
+ 		this.controlList.clear();
+-		this.controlList.add(new GuiButton(0, this.width / 2 - 100, this.height / 4, "Type: "));
+-		this.controlList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 24, "Shape:"));
+-		this.controlList.add(new GuiButton(2, this.width / 2 - 100, this.height / 4 + 48, "Size: "));
+-		this.controlList.add(new GuiButton(3, this.width / 2 - 100, this.height / 4 + 72, "Theme: "));
+-		this.controlList.add(new GuiButton(4, this.width / 2 - 100, this.height / 4 + 96 + 12, "Create"));
+-		this.controlList.add(new GuiButton(5, this.width / 2 - 100, this.height / 4 + 120 + 12, "Cancel"));
+-		this.worldOptions();
+-	}
+-
+-	private void worldOptions() {
+-		((GuiButton)this.controlList.get(0)).displayString = "Type: " + this.worldType[this.selectedWorldType];
+-		((GuiButton)this.controlList.get(1)).displayString = "Shape: " + this.worldShape[this.selectedWorldShape];
+-		((GuiButton)this.controlList.get(2)).displayString = "Size: " + this.worldSize[this.selectedWorldSize];
+-		((GuiButton)this.controlList.get(3)).displayString = "Theme: " + this.worldTheme[this.selectedWorldTheme];
++		this.willOverwrite = InbedevSaveManager.hasWorldSave(this.mc.mcDataDir);
++		this.controlList.add(new GuiButton(4, this.width / 2 - 100, this.height / 4 + 48, "Create default world"));
++		this.controlList.add(new GuiButton(5, this.width / 2 - 100, this.height / 4 + 72, "Cancel"));
+ 	}
+ 
+ 	protected final void actionPerformed(GuiButton var1) {
+ 		if(var1.id == 5) {
+ 			this.mc.displayGuiScreen(this.prevGui);
+ 		} else if(var1.id == 4) {
+-			this.mc.generateLevel(this.selectedWorldSize, this.selectedWorldShape, this.selectedWorldType, this.selectedWorldTheme);
++			this.mc.generateDefaultLevel();
+ 			this.mc.displayGuiScreen((GuiScreen)null);
+-		} else if(var1.id == 0) {
+-			this.selectedWorldType = (this.selectedWorldType + 1) % this.worldType.length;
+-		} else if(var1.id == 1) {
+-			this.selectedWorldShape = (this.selectedWorldShape + 1) % this.worldShape.length;
+-		} else if(var1.id == 2) {
+-			this.selectedWorldSize = (this.selectedWorldSize + 1) % this.worldSize.length;
+-		} else if(var1.id == 3) {
+-			this.selectedWorldTheme = (this.selectedWorldTheme + 1) % this.worldTheme.length;
+ 		}
+ 
+-		this.worldOptions();
+ 	}
+ 
+ 	public final void drawScreen(int var1, int var2, float var3) {
+ 		this.drawDefaultBackground();
+-		drawCenteredString(this.fontRenderer, "Generate new level", this.width / 2, 40, 16777215);
++		drawCenteredString(this.fontRenderer, "Generate new world", this.width / 2, 30, 16777215);
++		drawCenteredString(this.fontRenderer, "Type: Island  |  Shape: Square  |  Size: Normal  |  Theme: Normal", this.width / 2, 46, 10526880);
++		if(this.willOverwrite) {
++			drawCenteredString(this.fontRenderer, "Your previous world will be archived to Past Worlds.", this.width / 2, 62, 16755200);
++		}
++
+ 		super.drawScreen(var1, var2, var3);
+ 	}
+ }
+--- a/net/minecraft/client/player/EntityPlayerSP.java
++++ b/net/minecraft/client/player/EntityPlayerSP.java
+@@ -5,6 +5,8 @@
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.Session;
+ import net.minecraft.client.effect.EntityPickupFX;
++import net.minecraft.client.gui.GuiScreen;
++import net.minecraft.client.gui.GuiSleep;
+ import net.minecraft.client.gui.container.GuiChest;
+ import net.minecraft.client.gui.container.GuiCrafting;
+ import net.minecraft.client.gui.container.GuiFurnace;
+@@ -30,9 +32,15 @@
+ 	}
+ 
+ 	public final void updatePlayerActionState() {
+-		this.moveStrafing = this.movementInput.moveStrafe;
+-		this.moveForward = this.movementInput.moveForward;
+-		this.isJumping = this.movementInput.jump;
++		if(this.sleeping) {
++			this.moveStrafing = 0.0F;
++			this.moveForward = 0.0F;
++			this.isJumping = false;
++		} else {
++			this.moveStrafing = this.movementInput.moveStrafe;
++			this.moveForward = this.movementInput.moveForward;
++			this.isJumping = this.movementInput.jump;
++		}
+ 	}
+ 
+ 	public final void onLivingUpdate() {
+@@ -116,4 +124,31 @@
+ 	public final void onItemPickup(Entity var1) {
+ 		this.mc.effectRenderer.addEffect(new EntityPickupFX(this.mc.theWorld, var1, this, -0.5F));
+ 	}
++
++	public final void addChatMessage(String var1) {
++		if(this.mc != null && this.mc.ingameGUI != null) {
++			this.mc.ingameGUI.addChatMessage(var1);
++		}
++
++	}
++
++	public final void onSleepGuiOpen() {
++		if(this.mc != null) {
++			this.mc.displayGuiScreen(new GuiSleep());
++		}
++
++	}
++
++	public final void onWakeUpFromSleep(boolean var1) {
++		if(this.mc != null) {
++			if(this.mc.currentScreen instanceof GuiSleep) {
++				this.mc.displayGuiScreen((GuiScreen)null);
++			}
++
++			if(var1) {
++				this.mc.saveCurrentWorldOnWakeUp();
++			}
++		}
++
++	}
+ }
+--- a/net/minecraft/client/render/EntityRenderer.java
++++ b/net/minecraft/client/render/EntityRenderer.java
+@@ -12,6 +12,7 @@
+ import java.util.List;
+ import java.util.Random;
+ import javax.imageio.ImageIO;
++import net.minecraft.client.InbedevSaveManager;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.RenderHelper;
+ import net.minecraft.client.controller.PlayerControllerCreative;
+@@ -56,6 +57,7 @@
+ 	private float fogColorBlue;
+ 	private float prevFogColor;
+ 	private float fogColor;
++	private boolean capturingIsometric = false;
+ 
+ 	public EntityRenderer(Minecraft var1) {
+ 		this.mc = var1;
+@@ -99,7 +101,7 @@
+ 	}
+ 
+ 	private void setupViewBobbing(float var1) {
+-		if(!this.mc.options.thirdPersonView) {
++		if(!this.mc.options.thirdPersonView && !this.mc.thePlayer.isPlayerSleeping()) {
+ 			EntityPlayerSP var2 = this.mc.thePlayer;
+ 			float var3 = var2.distanceWalkedModified - var2.prevDistanceWalkedModified;
+ 			var3 = var2.distanceWalkedModified + var3 * var1;
+@@ -202,137 +204,165 @@
+ 	}
+ 
+ 	public final void grabLargeScreenshot() {
+-		this.mc.loadingScreen.displayProgressMessage("Grabbing large screenshot");
+ 		File var1 = new File(System.getProperty("user.home", "."));
+ 		int var2 = 0;
+ 
+ 		while(true) {
+ 			File var3 = new File(var1, "mc_map_" + this.entityDecimalFormat.format((long)var2) + ".png");
+ 			if(!var3.exists()) {
+-				var3 = var3.getAbsoluteFile();
++				this.captureIsometricScreenshot(var3.getAbsoluteFile(), true);
++				return;
++			}
++
++			++var2;
++		}
++	}
++
++	public final boolean captureIsometricScreenshot(File var1, boolean var2) {
++		if(this.mc != null && this.mc.theWorld != null && this.mc.thePlayer != null && this.mc.renderGlobal != null && this.mc.displayWidth > 0 && this.mc.displayHeight > 0) {
++			if(var2) {
++				this.mc.loadingScreen.displayProgressMessage("Saving isometric map");
+ 				this.mc.loadingScreen.displayLoadingString("Rendering");
+ 				this.mc.loadingScreen.setLoadingProgress(0);
++			}
++
++			float var28 = this.prevFogColor;
++			float var29 = this.fogColor;
++			this.capturingIsometric = true;
++
++			try {
++				World var16 = this.mc.theWorld;
++				EntityPlayerSP var15 = this.mc.thePlayer;
++				RenderGlobal var17 = this.mc.renderGlobal;
++				var16.updateLighting();
++				var17.buildAllPendingRenderers();
++				this.prevFogColor = 1.0F;
++				this.fogColor = 1.0F;
++				int var3 = 16;
++				if(var16.width + var16.length > 512) {
++					var3 = 4;
++				} else if(var16.width + var16.length > 256) {
++					var3 = 8;
++				}
++
++				int var19 = (var16.width + var16.length) * var3;
++				int var22 = var16.height * var3 + var19 / 2;
++				BufferedImage var4 = new BufferedImage(var19, var22, 1);
++				Graphics var5 = var4.getGraphics();
++				int var6 = this.mc.displayWidth;
++				int var7 = this.mc.displayHeight;
++				int var8 = (var19 / var6 + 1) * (var22 / var7 + 1);
++				int var9 = 0;
++				if(this.entityByteBuffer == null || this.entityByteBuffer.capacity() < var6 * var7 << 2) {
++					this.entityByteBuffer = BufferUtils.createByteBuffer(var6 * var7 << 2);
++				}
++
++				for(int var10 = 0; var10 < var19; var10 += var6) {
++					for(int var11 = 0; var11 < var22; var11 += var7) {
++						++var9;
++						if(var2) {
++							this.mc.loadingScreen.setLoadingProgress(var9 * 100 / var8);
++						}
++
++						int var13 = var10 - var19 / 2;
++						int var14 = var11 - var22 / 2;
++						GL11.glViewport(0, 0, var6, var7);
++						this.updateFogColor(0.0F);
++						GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_COLOR_BUFFER_BIT);
++						GL11.glEnable(GL11.GL_CULL_FACE);
++						this.farPlaneDistance = (float)(512 >> (this.mc.options.renderDistance << 1));
++						GL11.glMatrixMode(GL11.GL_PROJECTION);
++						GL11.glLoadIdentity();
++						GL11.glOrtho(0.0D, (double)var6, 0.0D, (double)var7, 10.0D, 10000.0D);
++						GL11.glMatrixMode(GL11.GL_MODELVIEW);
++						GL11.glLoadIdentity();
++						GL11.glTranslatef((float)(-var13), (float)(-var14), -5000.0F);
++						GL11.glScalef((float)var3, (float)(-var3), (float)(-var3));
++						this.entityFloatBuffer.clear();
++						this.entityFloatBuffer.put(1.0F).put(-0.5F).put(0.0F).put(0.0F);
++						this.entityFloatBuffer.put(0.0F).put(1.0F).put(-1.0F).put(0.0F);
++						this.entityFloatBuffer.put(1.0F).put(0.5F).put(0.0F).put(0.0F);
++						this.entityFloatBuffer.put(0.0F).put(0.0F).put(0.0F).put(1.0F);
++						this.entityFloatBuffer.flip();
++						GL11.glMultMatrix(this.entityFloatBuffer);
++						GL11.glRotatef(0.0F, 0.0F, 1.0F, 0.0F);
++						GL11.glTranslatef((float)(-var16.width) / 2.0F, (float)(-var16.height) / 2.0F, (float)(-var16.length) / 2.0F);
++						IsomCamera var24 = new IsomCamera();
++						var17.clipRenderersByFrustrum(var24);
++						var17.updateRenderers(var15);
++						this.setupFog();
++						GL11.glEnable(GL11.GL_FOG);
++						GL11.glFogi(GL11.GL_FOG_MODE, GL11.GL_LINEAR);
++						float var23 = (float)var16.height * (float)var3 * 0.5F;
++						GL11.glFogf(GL11.GL_FOG_START, 5000.0F - var23);
++						GL11.glFogf(GL11.GL_FOG_END, 5000.0F + var23 * 8.0F);
++						RenderHelper.enableStandardItemLighting();
++						var17.renderEntities(this.orientCamera(0.0F), var24, 0.0F);
++						RenderHelper.disableStandardItemLighting();
++						GL11.glBindTexture(GL11.GL_TEXTURE_2D, this.mc.renderEngine.getTexture("/terrain.png"));
++						var17.sortAndRender(var15, 0);
++						var17.oobGroundRenderer();
++						if(var16.cloudHeight < var16.height) {
++							var17.renderSky(0.0F);
++						}
++
++						GL11.glEnable(GL11.GL_BLEND);
++						GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
++						GL11.glColorMask(false, false, false, false);
++						int var25 = var17.sortAndRender(var15, 1);
++						GL11.glColorMask(true, true, true, true);
++						if(var25 > 0) {
++							var17.renderAllRenderLists();
++						}
++
++						if(var16.getGroundLevel() >= 0) {
++							var17.oobWaterRenderer();
++						}
++
++						GL11.glDepthMask(true);
++						GL11.glDisable(GL11.GL_BLEND);
++						GL11.glDisable(GL11.GL_FOG);
++						this.entityByteBuffer.clear();
++						GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
++						GL11.glReadPixels(0, 0, var6, var7, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, (ByteBuffer)this.entityByteBuffer);
++						BufferedImage var21 = screenshotBuffer(this.entityByteBuffer, var6, var7);
++						var5.drawImage(var21, var10, var11, (ImageObserver)null);
++					}
++				}
++
++				var5.dispose();
++				if(var2) {
++					this.mc.loadingScreen.displayLoadingString("Saving screenshot...");
++					this.mc.loadingScreen.setLoadingProgress(100);
++				}
++
++				File var26 = var1.getParentFile();
++				if(var26 != null && !var26.exists()) {
++					var26.mkdirs();
++				}
++
++				File var27 = new File(var1.getAbsolutePath() + ".tmp");
++				FileOutputStream var20 = new FileOutputStream(var27);
+ 
+ 				try {
+-					int var19 = (this.mc.theWorld.width << 4) + (this.mc.theWorld.length << 4);
+-					var2 = (this.mc.theWorld.height << 4) + var19 / 2;
+-					BufferedImage var4 = new BufferedImage(var19, var2, 1);
+-					Graphics var5 = var4.getGraphics();
+-					int var6 = this.mc.displayWidth;
+-					int var7 = this.mc.displayHeight;
+-					int var8 = (var19 / var6 + 1) * (var2 / var7 + 1);
+-					int var9 = 0;
+-
+-					for(int var10 = 0; var10 < var19; var10 += var6) {
+-						for(int var11 = 0; var11 < var2; var11 += var7) {
+-							++var9;
+-							this.mc.loadingScreen.setLoadingProgress(var9 * 100 / var8);
+-							int var10001 = var10 - var19 / 2;
+-							int var10002 = var11 - var2 / 2;
+-							float var12 = 0.0F;
+-							int var14 = var10002;
+-							int var13 = var10001;
+-							if(this.entityByteBuffer == null) {
+-								this.entityByteBuffer = BufferUtils.createByteBuffer(this.mc.displayWidth * this.mc.displayHeight << 2);
+-							}
+-
+-							EntityPlayerSP var15 = this.mc.thePlayer;
+-							World var16 = this.mc.theWorld;
+-							RenderGlobal var17 = this.mc.renderGlobal;
+-							GL11.glViewport(0, 0, this.mc.displayWidth, this.mc.displayHeight);
+-							this.updateFogColor(0.0F);
+-							GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_COLOR_BUFFER_BIT);
+-							GL11.glEnable(GL11.GL_CULL_FACE);
+-							this.farPlaneDistance = (float)(512 >> (this.mc.options.renderDistance << 1));
+-							GL11.glMatrixMode(GL11.GL_PROJECTION);
+-							GL11.glLoadIdentity();
+-							GL11.glOrtho(0.0D, (double)this.mc.displayWidth, 0.0D, (double)this.mc.displayHeight, 10.0D, 10000.0D);
+-							GL11.glMatrixMode(GL11.GL_MODELVIEW);
+-							GL11.glLoadIdentity();
+-							GL11.glTranslatef((float)(-var13), (float)(-var14), -5000.0F);
+-							GL11.glScalef(16.0F, -16.0F, -16.0F);
+-							float var22 = 1.0F;
+-							var22 = 0.0F;
+-							var22 = 0.0F;
+-							var22 = 0.0F;
+-							var22 = 0.0F;
+-							var22 = 0.0F;
+-							var22 = 0.5F;
+-							var22 = 1.0F;
+-							var22 = 0.0F;
+-							var22 = -1.0F;
+-							var22 = 1.0F;
+-							var22 = 0.0F;
+-							var22 = 0.0F;
+-							var22 = 0.0F;
+-							var22 = -0.5F;
+-							var22 = 1.0F;
+-							this.entityFloatBuffer.clear();
+-							this.entityFloatBuffer.put(1.0F).put(-0.5F).put(0.0F).put(0.0F);
+-							this.entityFloatBuffer.put(0.0F).put(1.0F).put(-1.0F).put(0.0F);
+-							this.entityFloatBuffer.put(1.0F).put(0.5F).put(0.0F).put(0.0F);
+-							this.entityFloatBuffer.put(0.0F).put(0.0F).put(0.0F).put(1.0F);
+-							this.entityFloatBuffer.flip();
+-							GL11.glMultMatrix(this.entityFloatBuffer);
+-							GL11.glRotatef(0.0F, 0.0F, 1.0F, 0.0F);
+-							GL11.glTranslatef((float)(-var16.width) / 2.0F, (float)(-var16.height) / 2.0F, (float)(-var16.length) / 2.0F);
+-							IsomCamera var24 = new IsomCamera();
+-							this.mc.renderGlobal.clipRenderersByFrustrum(var24);
+-							this.mc.renderGlobal.updateRenderers(var15);
+-							this.setupFog();
+-							GL11.glEnable(GL11.GL_FOG);
+-							GL11.glFogi(GL11.GL_FOG_MODE, GL11.GL_LINEAR);
+-							float var23 = (float)var16.height * 8.0F;
+-							GL11.glFogf(GL11.GL_FOG_START, 5000.0F - var23);
+-							GL11.glFogf(GL11.GL_FOG_END, 5000.0F + var23 * 8.0F);
+-							RenderHelper.enableStandardItemLighting();
+-							var17.renderEntities(this.orientCamera(0.0F), var24, 0.0F);
+-							RenderHelper.disableStandardItemLighting();
+-							GL11.glBindTexture(GL11.GL_TEXTURE_2D, this.mc.renderEngine.getTexture("/terrain.png"));
+-							var17.sortAndRender(var15, 0);
+-							var17.oobGroundRenderer();
+-							if(var16.cloudHeight < var16.height) {
+-								var17.renderSky(0.0F);
+-							}
+-
+-							GL11.glEnable(GL11.GL_BLEND);
+-							GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+-							GL11.glColorMask(false, false, false, false);
+-							var13 = var17.sortAndRender(var15, 1);
+-							GL11.glColorMask(true, true, true, true);
+-							if(var13 > 0) {
+-								var17.renderAllRenderLists();
+-							}
+-
+-							if(var16.getGroundLevel() >= 0) {
+-								var17.oobWaterRenderer();
+-							}
+-
+-							GL11.glDepthMask(true);
+-							GL11.glDisable(GL11.GL_BLEND);
+-							GL11.glDisable(GL11.GL_FOG);
+-							this.entityByteBuffer.clear();
+-							GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+-							GL11.glReadPixels(0, 0, this.mc.displayWidth, this.mc.displayHeight, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, (ByteBuffer)this.entityByteBuffer);
+-							BufferedImage var21 = screenshotBuffer(this.entityByteBuffer, var6, var7);
+-							var5.drawImage(var21, var10, var11, (ImageObserver)null);
+-						}
+-					}
+-
+-					var5.dispose();
+-					this.mc.loadingScreen.displayLoadingString("Saving as " + var3.toString());
+-					this.mc.loadingScreen.setLoadingProgress(100);
+-					FileOutputStream var20 = new FileOutputStream(var3);
+ 					ImageIO.write(var4, "png", var20);
++				} finally {
+ 					var20.close();
+-					return;
+-				} catch (Throwable var18) {
+-					var18.printStackTrace();
+-					return;
+-				}
+-			}
+-
+-			++var2;
++				}
++
++				InbedevSaveManager.replaceFileAtomically(var27, var1);
++				return true;
++			} catch (Throwable var18) {
++				var18.printStackTrace();
++				return false;
++			} finally {
++				this.capturingIsometric = false;
++				this.prevFogColor = var28;
++				this.fogColor = var29;
++				GL11.glViewport(0, 0, this.mc.displayWidth, this.mc.displayHeight);
++			}
++		} else {
++			return false;
+ 		}
+ 	}
+ 
+@@ -578,7 +608,7 @@
+ 				this.setupViewBobbing(var1);
+ 			}
+ 
+-			if(!this.mc.options.thirdPersonView) {
++			if(!this.mc.options.thirdPersonView && !var3.isPlayerSleeping()) {
+ 				this.itemRenderer.renderItemInFirstPerson(var1);
+ 			}
+ 
+@@ -630,7 +660,7 @@
+ 		this.fogColorGreen += (var7 - this.fogColorGreen) * var4;
+ 		this.fogColorBlue += (var13 - this.fogColorBlue) * var4;
+ 		Block var9 = Block.blocksList[var2.getBlockId((int)var3.posX, (int)(var3.posY + 0.12F), (int)var3.posZ)];
+-		if(var9 != null && var9.material != Material.air) {
++		if(!this.capturingIsometric && var9 != null && var9.material != Material.air) {
+ 			Material var10 = var9.material;
+ 			if(var10 == Material.water) {
+ 				this.fogColorRed = 0.02F;
+@@ -674,7 +704,7 @@
+ 		GL11.glNormal3f(0.0F, -1.0F, 0.0F);
+ 		GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+ 		Block var7 = Block.blocksList[var1.getBlockId((int)var2.posX, (int)(var2.posY + 0.12F), (int)var2.posZ)];
+-		if(var7 != null && var7.material.getIsLiquid()) {
++		if(!this.capturingIsometric && var7 != null && var7.material.getIsLiquid()) {
+ 			Material var8 = var7.material;
+ 			GL11.glFogi(GL11.GL_FOG_MODE, GL11.GL_EXP);
+ 			if(var8 == Material.water) {
+--- a/net/minecraft/client/render/RenderBlocks.java
++++ b/net/minecraft/client/render/RenderBlocks.java
+@@ -2,6 +2,7 @@
+ 
+ import net.minecraft.game.level.World;
+ import net.minecraft.game.level.block.Block;
++import net.minecraft.game.level.block.BlockBed;
+ import net.minecraft.game.level.material.Material;
+ import org.lwjgl.opengl.GL11;
+ 
+@@ -104,6 +105,8 @@
+ 			}
+ 
+ 			return var26;
++		} else if(var5 == 14) {
++			return this.renderBlockBed(var1, var2, var3, var4);
+ 		} else {
+ 			float var11;
+ 			float var22;
+@@ -755,6 +758,171 @@
+ 		var6.addVertexWithUV(var13, var14, var12, var8, var9);
+ 	}
+ 
++	private boolean renderBlockBed(Block var1, int var2, int var3, int var4) {
++		Tessellator var5 = Tessellator.instance;
++		int var6 = this.blockAccess.getBlockMetadata(var2, var3, var4);
++		int var7 = BlockBed.getDirectionFromMetadata(var6);
++		boolean var8 = BlockBed.isBlockHeadOfBed(var6);
++		float var9 = var1.getBlockBrightness(this.blockAccess, var2, var3, var4);
++		float var10 = var1.getBlockBrightness(this.blockAccess, var2, var3 + 1, var4);
++		if(var10 > var9) {
++			var9 = var10;
++		}
++
++		float var11 = (float)var2;
++		float var12 = (float)(var2 + 1);
++		float var13 = (float)var3;
++		float var14 = (float)var3 + 9.0F / 16.0F;
++		float var15 = (float)var3 + 3.0F / 16.0F;
++		float var16 = (float)var4;
++		float var17 = (float)(var4 + 1);
++
++		if(this.renderAllFaces || var1.shouldSideBeRendered(this.blockAccess, var2, var3 - 1, var4, 0)) {
++			float var18 = var1.getBlockBrightness(this.blockAccess, var2, var3 - 1, var4);
++			if(var9 > var18) {
++				var18 = var9;
++			}
++			var5.setColorOpaque_F(0.5F * var18, 0.5F * var18, 0.5F * var18);
++			int var19 = this.overrideBlockTexture >= 0 ? this.overrideBlockTexture : Block.planks.blockIndexInTexture;
++			int var20 = (var19 & 15) << 4;
++			int var21 = var19 & 240;
++			float var22 = (float)var20 / 256.0F;
++			float var23 = ((float)var20 + 15.99F) / 256.0F;
++			float var24 = (float)var21 / 256.0F;
++			float var25 = ((float)var21 + 15.99F) / 256.0F;
++			var5.addVertexWithUV(var11, var15, var17, var22, var25);
++			var5.addVertexWithUV(var11, var15, var16, var22, var24);
++			var5.addVertexWithUV(var12, var15, var16, var23, var24);
++			var5.addVertexWithUV(var12, var15, var17, var23, var25);
++		}
++
++		var5.setColorOpaque_F(var9, var9, var9);
++		int var26 = this.overrideBlockTexture >= 0 ? this.overrideBlockTexture : (var8 ? 135 : 134);
++		int var27 = (var26 & 15) << 4;
++		int var28 = var26 & 240;
++		float var29 = (float)var27 / 256.0F;
++		float var30 = ((float)var27 + 15.99F) / 256.0F;
++		float var31 = (float)var28 / 256.0F;
++		float var32 = ((float)var28 + 15.99F) / 256.0F;
++		if(var7 == 0) {
++			var5.addVertexWithUV(var12, var14, var17, var30, var32);
++			var5.addVertexWithUV(var12, var14, var16, var29, var32);
++			var5.addVertexWithUV(var11, var14, var16, var29, var31);
++			var5.addVertexWithUV(var11, var14, var17, var30, var31);
++		} else if(var7 == 1) {
++			var5.addVertexWithUV(var12, var14, var17, var29, var32);
++			var5.addVertexWithUV(var12, var14, var16, var29, var31);
++			var5.addVertexWithUV(var11, var14, var16, var30, var31);
++			var5.addVertexWithUV(var11, var14, var17, var30, var32);
++		} else if(var7 == 2) {
++			var5.addVertexWithUV(var12, var14, var17, var29, var31);
++			var5.addVertexWithUV(var12, var14, var16, var30, var31);
++			var5.addVertexWithUV(var11, var14, var16, var30, var32);
++			var5.addVertexWithUV(var11, var14, var17, var29, var32);
++		} else {
++			var5.addVertexWithUV(var12, var14, var17, var30, var31);
++			var5.addVertexWithUV(var12, var14, var16, var30, var32);
++			var5.addVertexWithUV(var11, var14, var16, var29, var32);
++			var5.addVertexWithUV(var11, var14, var17, var29, var31);
++		}
++
++		int var33 = var8 ? 151 : 150;
++		int var34 = var8 ? 152 : 149;
++
++		boolean var35 = !(var7 == 0 && var8) && !(var7 == 2 && !var8);
++		if(var35 && (this.renderAllFaces || var1.shouldSideBeRendered(this.blockAccess, var2, var3, var4 - 1, 2))) {
++			float var36 = var1.getBlockBrightness(this.blockAccess, var2, var3, var4 - 1);
++			if(var9 > var36) {
++				var36 = var9;
++			}
++			var5.setColorOpaque_F(0.8F * var36, 0.8F * var36, 0.8F * var36);
++			int var37 = (var7 == 0 || var7 == 2) ? var34 : var33;
++			boolean var38 = var7 == 3;
++			this.renderBedSideFace(var37, 2, var11, var12, var13, var14, var16, var17, var38);
++		}
++
++		boolean var39 = !(var7 == 0 && !var8) && !(var7 == 2 && var8);
++		if(var39 && (this.renderAllFaces || var1.shouldSideBeRendered(this.blockAccess, var2, var3, var4 + 1, 3))) {
++			float var40 = var1.getBlockBrightness(this.blockAccess, var2, var3, var4 + 1);
++			if(var9 > var40) {
++				var40 = var9;
++			}
++			var5.setColorOpaque_F(0.8F * var40, 0.8F * var40, 0.8F * var40);
++			int var41 = (var7 == 0 || var7 == 2) ? var34 : var33;
++			boolean var42 = var7 == 1;
++			this.renderBedSideFace(var41, 3, var11, var12, var13, var14, var16, var17, var42);
++		}
++
++		boolean var43 = !(var7 == 1 && !var8) && !(var7 == 3 && var8);
++		if(var43 && (this.renderAllFaces || var1.shouldSideBeRendered(this.blockAccess, var2 - 1, var3, var4, 4))) {
++			float var44 = var1.getBlockBrightness(this.blockAccess, var2 - 1, var3, var4);
++			if(var9 > var44) {
++				var44 = var9;
++			}
++			var5.setColorOpaque_F(0.6F * var44, 0.6F * var44, 0.6F * var44);
++			int var45 = (var7 == 1 || var7 == 3) ? var34 : var33;
++			boolean var46 = var7 == 0;
++			this.renderBedSideFace(var45, 4, var11, var12, var13, var14, var16, var17, var46);
++		}
++
++		boolean var47 = !(var7 == 1 && var8) && !(var7 == 3 && !var8);
++		if(var47 && (this.renderAllFaces || var1.shouldSideBeRendered(this.blockAccess, var2 + 1, var3, var4, 5))) {
++			float var48 = var1.getBlockBrightness(this.blockAccess, var2 + 1, var3, var4);
++			if(var9 > var48) {
++				var48 = var9;
++			}
++			var5.setColorOpaque_F(0.6F * var48, 0.6F * var48, 0.6F * var48);
++			int var49 = (var7 == 1 || var7 == 3) ? var34 : var33;
++			boolean var50 = var7 == 2;
++			this.renderBedSideFace(var49, 5, var11, var12, var13, var14, var16, var17, var50);
++		}
++
++		return true;
++	}
++
++	private void renderBedSideFace(int var1, int var2, float var3, float var4, float var5, float var6, float var7, float var8, boolean var9) {
++		Tessellator var10 = Tessellator.instance;
++		if(this.overrideBlockTexture >= 0) {
++			var1 = this.overrideBlockTexture;
++		}
++
++		int var11 = (var1 & 15) << 4;
++		int var12 = var1 & 240;
++		float var13 = (float)var11 / 256.0F;
++		float var14 = ((float)var11 + 15.99F) / 256.0F;
++		float var15 = ((float)var12 + 7.0F) / 256.0F;
++		float var16 = ((float)var12 + 15.99F) / 256.0F;
++		if(this.overrideBlockTexture >= 0) {
++			var15 = (float)var12 / 256.0F;
++			var16 = ((float)var12 + 9.0F) / 256.0F;
++		}
++
++		float var17 = var9 ? var14 : var13;
++		float var18 = var9 ? var13 : var14;
++		if(var2 == 2) {
++			var10.addVertexWithUV(var3, var6, var7, var18, var15);
++			var10.addVertexWithUV(var4, var6, var7, var17, var15);
++			var10.addVertexWithUV(var4, var5, var7, var17, var16);
++			var10.addVertexWithUV(var3, var5, var7, var18, var16);
++		} else if(var2 == 3) {
++			var10.addVertexWithUV(var3, var6, var8, var17, var15);
++			var10.addVertexWithUV(var3, var5, var8, var17, var16);
++			var10.addVertexWithUV(var4, var5, var8, var18, var16);
++			var10.addVertexWithUV(var4, var6, var8, var18, var15);
++		} else if(var2 == 4) {
++			var10.addVertexWithUV(var3, var6, var8, var17, var15);
++			var10.addVertexWithUV(var3, var6, var7, var18, var15);
++			var10.addVertexWithUV(var3, var5, var7, var18, var16);
++			var10.addVertexWithUV(var3, var5, var8, var17, var16);
++		} else if(var2 == 5) {
++			var10.addVertexWithUV(var4, var5, var8, var18, var16);
++			var10.addVertexWithUV(var4, var5, var7, var17, var16);
++			var10.addVertexWithUV(var4, var6, var7, var17, var15);
++			var10.addVertexWithUV(var4, var6, var8, var18, var15);
++		}
++
++	}
++
+ 	public final void renderBlockOnInventory(Block var1) {
+ 		Tessellator var2 = Tessellator.instance;
+ 		int var3 = var1.getRenderType();
+--- a/net/minecraft/client/render/RenderGlobal.java
++++ b/net/minecraft/client/render/RenderGlobal.java
+@@ -585,6 +585,15 @@
+ 
+ 	}
+ 
++	public final void buildAllPendingRenderers() {
++		while(!this.worldRenderersToUpdate.isEmpty()) {
++			WorldRenderer var1 = (WorldRenderer)this.worldRenderersToUpdate.remove(this.worldRenderersToUpdate.size() - 1);
++			var1.updateRenderer();
++			var1.needsUpdate = false;
++		}
++
++	}
++
+ 	public final void drawBlockBreaking(MovingObjectPosition var1, int var2, ItemStack var3) {
+ 		Tessellator var4 = Tessellator.instance;
+ 		GL11.glEnable(GL11.GL_BLEND);
+--- a/net/minecraft/client/render/entity/RenderLiving.java
++++ b/net/minecraft/client/render/entity/RenderLiving.java
+@@ -3,6 +3,7 @@
+ import net.minecraft.client.model.ModelBase;
+ import net.minecraft.game.entity.Entity;
+ import net.minecraft.game.entity.EntityLiving;
++import net.minecraft.game.entity.player.EntityPlayer;
+ import org.lwjgl.opengl.GL11;
+ import util.MathHelper;
+ 
+@@ -30,6 +31,11 @@
+ 			GL11.glTranslatef(var2, var3, var4);
+ 			var2 = (float)var1.ticksExisted + var6;
+ 			GL11.glRotatef(180.0F - var5, 0.0F, 1.0F, 0.0F);
++			if(var1 instanceof EntityPlayer && ((EntityPlayer)var1).isPlayerSleeping()) {
++				GL11.glTranslatef(0.0F, 0.25F, 0.0F);
++				GL11.glRotatef(90.0F, 1.0F, 0.0F, 0.0F);
++			}
++
+ 			if(var1.deathTime > 0) {
+ 				var3 = ((float)var1.deathTime + var6 - 1.0F) / 20.0F * 1.6F;
+ 				var3 = MathHelper.sqrt_float(var3);
+--- a/net/minecraft/game/entity/player/EntityPlayer.java
++++ b/net/minecraft/game/entity/player/EntityPlayer.java
+@@ -13,8 +13,10 @@
+ import net.minecraft.game.item.ItemStack;
+ import net.minecraft.game.level.World;
+ import net.minecraft.game.level.block.Block;
++import net.minecraft.game.level.block.BlockBed;
+ import net.minecraft.game.level.block.tileentity.TileEntityFurnace;
+ import net.minecraft.game.level.material.Material;
++import net.minecraft.game.physics.AxisAlignedBB;
+ import util.MathHelper;
+ 
+ public class EntityPlayer extends EntityLiving {
+@@ -24,6 +26,13 @@
+ 	public float prevCameraYaw;
+ 	public float cameraYaw;
+ 	private int damageRemainder = 0;
++	public boolean sleeping = false;
++	public int sleepTimer = 0;
++	public int bedX = 0;
++	public int bedY = 0;
++	public int bedZ = 0;
++	public int bedDirection = 0;
++	public boolean diedAtWorldBorder = false;
+ 
+ 	public EntityPlayer(World var1) {
+ 		super(var1);
+@@ -49,6 +58,7 @@
+ 
+ 		this.health = 20;
+ 		this.deathTime = 0;
++		this.diedAtWorldBorder = false;
+ 	}
+ 
+ 	public void onLivingUpdate() {
+@@ -66,6 +76,40 @@
+ 		}
+ 
+ 		this.prevCameraYaw = this.cameraYaw;
++		if(this.health > 0 && this.isAtWorldBorder()) {
++			if(this.sleeping) {
++				this.wakeUpPlayer(true, false);
++			}
++
++			this.prevHealth = this.health;
++			this.health = 0;
++			this.diedAtWorldBorder = true;
++			this.hurtTime = this.maxHurtTime = 10;
++			String var8 = this.getDeathSound();
++			if(var8 != null) {
++				this.worldObj.playSoundAtEntity(this, var8, 1.0F, (this.rand.nextFloat() - this.rand.nextFloat()) * 0.2F + 1.0F);
++			}
++
++			this.onDeath((Entity)null);
++			return;
++		}
++
++		if(this.sleeping) {
++			this.motionX = this.motionY = this.motionZ = 0.0F;
++			if(this.worldObj.getBlockId(this.bedX, this.bedY, this.bedZ) != Block.bed.blockID) {
++				this.wakeUpPlayer(true, false);
++				return;
++			}
++
++			++this.sleepTimer;
++			if(!this.worldObj.isNighttime() || this.sleepTimer >= 100) {
++				this.worldObj.setTimeToMorning();
++				this.wakeUpPlayer(false, true);
++			}
++
++			return;
++		}
++
+ 		super.onLivingUpdate();
+ 		float var1 = MathHelper.sqrt_float(this.motionX * this.motionX + this.motionZ * this.motionZ);
+ 		float var2 = (float)Math.atan((double)(-this.motionY * 0.2F)) * 15.0F;
+@@ -96,6 +140,10 @@
+ 	}
+ 
+ 	public final void onDeath(Entity var1) {
++		if(this.sleeping) {
++			this.wakeUpPlayer(true, false);
++		}
++
+ 		this.setSize(0.2F, 0.2F);
+ 		this.setPosition(this.posX, this.posY, this.posZ);
+ 		this.motionY = 0.1F;
+@@ -211,6 +259,10 @@
+ 				if(var2 == 0) {
+ 					return false;
+ 				} else {
++					if(this.sleeping) {
++						this.wakeUpPlayer(true, false);
++					}
++
+ 					return super.attackEntityFrom(var1, var2);
+ 				}
+ 			}
+@@ -219,4 +271,135 @@
+ 
+ 	public void displayGUIFurnace(TileEntityFurnace var1) {
+ 	}
++
++	public boolean isPlayerSleeping() {
++		return this.sleeping;
++	}
++
++	public int getSleepTimer() {
++		return this.sleepTimer;
++	}
++
++	public boolean isSleepingAtOrNearBed(int var1, int var2, int var3) {
++		if(!this.sleeping) {
++			return false;
++		} else if(var1 == this.bedX && var2 == this.bedY && var3 == this.bedZ) {
++			return true;
++		} else {
++			int var4 = this.bedX - BlockBed.directionOffsets[this.bedDirection][0];
++			int var5 = this.bedZ - BlockBed.directionOffsets[this.bedDirection][1];
++			return var1 == var4 && var2 == this.bedY && var3 == var5;
++		}
++	}
++
++	public boolean sleepInBedAt(int var1, int var2, int var3) {
++		if(!this.sleeping && this.health > 0) {
++			if(Math.abs(this.posX - ((float)var1 + 0.5F)) <= 3.5F && Math.abs((this.posY - this.yOffset) - (float)var2) <= 2.5F && Math.abs(this.posZ - ((float)var3 + 0.5F)) <= 3.5F) {
++				if(!this.worldObj.isNighttime()) {
++					this.addChatMessage("You can only sleep at night");
++					return false;
++				} else {
++					if(this.worldObj.difficultySetting > 0) {
++						AxisAlignedBB var4 = new AxisAlignedBB((float)var1 - 8.0F, (float)var2 - 5.0F, (float)var3 - 8.0F, (float)var1 + 8.0F, (float)var2 + 5.0F, (float)var3 + 8.0F);
++						List var5 = this.worldObj.getEntitiesWithinAABBExcludingEntity(this, var4);
++
++						for(int var6 = 0; var6 < var5.size(); ++var6) {
++							Entity var7 = (Entity)var5.get(var6);
++							if(var7 instanceof EntityMob && ((EntityLiving)var7).isEntityAlive()) {
++								this.addChatMessage("You may not rest now, there are monsters nearby");
++								return false;
++							}
++						}
++					}
++
++					int var11 = this.worldObj.getBlockMetadata(var1, var2, var3);
++					int var12 = BlockBed.getDirectionFromMetadata(var11);
++					BlockBed.setBedOccupied(this.worldObj, var1, var2, var3, true);
++					this.sleeping = true;
++					this.sleepTimer = 0;
++					this.bedX = var1;
++					this.bedY = var2;
++					this.bedZ = var3;
++					this.bedDirection = var12;
++					this.setSize(0.2F, 0.2F);
++					this.yOffset = 0.2F;
++					float var8 = (float)var1 + 0.5F;
++					float var9 = (float)var2 + 12.0F / 16.0F;
++					float var10 = (float)var3 + 0.5F;
++					float var13 = 0.0F;
++					if(var12 == 0) {
++						var10 = (float)var3 + 0.65F;
++						var13 = 180.0F;
++					} else if(var12 == 1) {
++						var8 = (float)var1 + 0.35F;
++						var13 = 270.0F;
++					} else if(var12 == 2) {
++						var10 = (float)var3 + 0.35F;
++						var13 = 0.0F;
++					} else if(var12 == 3) {
++						var8 = (float)var1 + 0.65F;
++						var13 = 90.0F;
++					}
++
++					this.setPositionAndRotation(var8, var9, var10, var13, 10.0F);
++					this.renderYawOffset = this.prevRenderYawOffset = var13;
++					this.prevPosX = this.lastTickPosX = this.posX;
++					this.prevPosY = this.lastTickPosY = this.posY;
++					this.prevPosZ = this.lastTickPosZ = this.posZ;
++					this.prevRotationYaw = this.rotationYaw;
++					this.prevRotationPitch = this.rotationPitch;
++					this.motionX = this.motionY = this.motionZ = 0.0F;
++					this.onSleepGuiOpen();
++					return true;
++				}
++			} else {
++				this.addChatMessage("You may not rest now, the bed is too far away");
++				return false;
++			}
++		} else {
++			return false;
++		}
++	}
++
++	public void wakeUpPlayer(boolean var1, boolean var2) {
++		if(this.sleeping) {
++			BlockBed.setBedOccupied(this.worldObj, this.bedX, this.bedY, this.bedZ, false);
++			int[] var3 = BlockBed.getNearestEmptyChunkCoordinates(this.worldObj, this.bedX, this.bedY, this.bedZ);
++			this.setSize(0.6F, 1.8F);
++			this.yOffset = 1.62F;
++			float var4 = (float)var3[0] + 0.5F;
++			float var5 = (float)var3[1];
++			float var6 = (float)var3[2] + 0.5F;
++			this.posX = this.prevPosX = this.lastTickPosX = var4;
++			this.posY = this.prevPosY = this.lastTickPosY = var5 + 1.62F;
++			this.posZ = this.prevPosZ = this.lastTickPosZ = var6;
++			this.boundingBox = new AxisAlignedBB(var4 - 0.3F, var5, var6 - 0.3F, var4 + 0.3F, var5 + 1.8F, var6 + 0.3F);
++			this.motionX = this.motionY = this.motionZ = 0.0F;
++			this.onGround = true;
++			this.sleeping = false;
++			this.sleepTimer = 0;
++			if(var2) {
++				this.worldObj.setSpawnLocation(var3[0], var3[1], var3[2], this.rotationYaw);
++			}
++
++			this.onWakeUpFromSleep(var2);
++		}
++	}
++
++	public void addChatMessage(String var1) {
++	}
++
++	public void onSleepGuiOpen() {
++	}
++
++	public void onWakeUpFromSleep(boolean var1) {
++	}
++
++	public final boolean isAtWorldBorder() {
++		if(this.worldObj == null) {
++			return false;
++		} else {
++			return this.boundingBox.minX <= 0.0F || this.boundingBox.minZ <= 0.0F || this.boundingBox.maxX >= (float)this.worldObj.width || this.boundingBox.maxZ >= (float)this.worldObj.length || this.boundingBox.minY <= 0.0F;
++		}
++	}
+ }
+--- a/net/minecraft/game/item/Item.java
++++ b/net/minecraft/game/item/Item.java
+@@ -73,6 +73,7 @@
+ 	public static Item porkRaw;
+ 	public static Item porkCooked;
+ 	public static Item painting;
++	public static Item bed;
+ 	public final int shiftedIndex;
+ 	protected int maxStackSize = 64;
+ 	protected int maxDamage = 32;
+@@ -134,331 +135,332 @@
+ 		ItemSpade var10000 = new ItemSpade(0, 2);
+ 		byte var1 = 82;
+ 		ItemSpade var0 = var10000;
+-		var0.iconIndex = var1;
++		var0.setIconIndex(var1);
+ 		shovel = var0;
+ 		ItemPickaxe var15 = new ItemPickaxe(1, 2);
+ 		var1 = 98;
+ 		ItemPickaxe var2 = var15;
+-		var2.iconIndex = var1;
++		var2.setIconIndex(var1);
+ 		pickaxeSteel = var2;
+ 		ItemAxe var16 = new ItemAxe(2, 2);
+ 		var1 = 114;
+ 		ItemAxe var3 = var16;
+-		var3.iconIndex = var1;
++		var3.setIconIndex(var1);
+ 		axeSteel = var3;
+ 		ItemFlintAndSteel var17 = new ItemFlintAndSteel(3);
+ 		var1 = 5;
+ 		ItemFlintAndSteel var4 = var17;
+-		var4.iconIndex = var1;
++		var4.setIconIndex(var1);
+ 		striker = var4;
+ 		ItemFood var18 = new ItemFood(4, 4);
+ 		var1 = 4;
+ 		ItemFood var5 = var18;
+-		var5.iconIndex = var1;
++		var5.setIconIndex(var1);
+ 		ItemBow var19 = new ItemBow(5);
+ 		var1 = 21;
+ 		ItemBow var6 = var19;
+-		var6.iconIndex = var1;
++		var6.setIconIndex(var1);
+ 		bow = var6;
+ 		Item var20 = new Item(6);
+ 		var1 = 37;
+ 		Item var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		arrow = var7;
+ 		var20 = new Item(7);
+ 		var1 = 7;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		coal = var7;
+ 		var20 = new Item(8);
+ 		var1 = 55;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		diamond = var7;
+ 		var20 = new Item(9);
+ 		var1 = 23;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		ingotIron = var7;
+ 		var20 = new Item(10);
+ 		var1 = 39;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		ingotGold = var7;
+ 		ItemSword var21 = new ItemSword(11, 2);
+ 		var1 = 66;
+ 		ItemSword var8 = var21;
+-		var8.iconIndex = var1;
++		var8.setIconIndex(var1);
+ 		swordSteel = var8;
+ 		var21 = new ItemSword(12, 0);
+ 		var1 = 64;
+ 		var8 = var21;
+-		var8.iconIndex = var1;
++		var8.setIconIndex(var1);
+ 		swordWood = var8;
+ 		var10000 = new ItemSpade(13, 0);
+ 		var1 = 80;
+ 		var0 = var10000;
+-		var0.iconIndex = var1;
++		var0.setIconIndex(var1);
+ 		shovelWood = var0;
+ 		var15 = new ItemPickaxe(14, 0);
+ 		var1 = 96;
+ 		var2 = var15;
+-		var2.iconIndex = var1;
++		var2.setIconIndex(var1);
+ 		pickaxeWood = var2;
+ 		var16 = new ItemAxe(15, 0);
+ 		var1 = 112;
+ 		var3 = var16;
+-		var3.iconIndex = var1;
++		var3.setIconIndex(var1);
+ 		axeWood = var3;
+ 		var21 = new ItemSword(16, 1);
+ 		var1 = 65;
+ 		var8 = var21;
+-		var8.iconIndex = var1;
++		var8.setIconIndex(var1);
+ 		swordStone = var8;
+ 		var10000 = new ItemSpade(17, 1);
+ 		var1 = 81;
+ 		var0 = var10000;
+-		var0.iconIndex = var1;
++		var0.setIconIndex(var1);
+ 		shovelStone = var0;
+ 		var15 = new ItemPickaxe(18, 1);
+ 		var1 = 97;
+ 		var2 = var15;
+-		var2.iconIndex = var1;
++		var2.setIconIndex(var1);
+ 		pickaxeStone = var2;
+ 		var16 = new ItemAxe(19, 1);
+ 		var1 = 113;
+ 		var3 = var16;
+-		var3.iconIndex = var1;
++		var3.setIconIndex(var1);
+ 		axeStone = var3;
+ 		var21 = new ItemSword(20, 3);
+ 		var1 = 67;
+ 		var8 = var21;
+-		var8.iconIndex = var1;
++		var8.setIconIndex(var1);
+ 		swordDiamond = var8;
+ 		var10000 = new ItemSpade(21, 3);
+ 		var1 = 83;
+ 		var0 = var10000;
+-		var0.iconIndex = var1;
++		var0.setIconIndex(var1);
+ 		shovelDiamond = var0;
+ 		var15 = new ItemPickaxe(22, 3);
+ 		var1 = 99;
+ 		var2 = var15;
+-		var2.iconIndex = var1;
++		var2.setIconIndex(var1);
+ 		pickaxeDiamond = var2;
+ 		var16 = new ItemAxe(23, 3);
+ 		var1 = 115;
+ 		var3 = var16;
+-		var3.iconIndex = var1;
++		var3.setIconIndex(var1);
+ 		axeDiamond = var3;
+ 		var20 = new Item(24);
+ 		var1 = 53;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		stick = var7;
+ 		var20 = new Item(25);
+ 		var1 = 71;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		bowlEmpty = var7;
+ 		ItemSoup var22 = new ItemSoup(26, 10);
+ 		var1 = 72;
+ 		ItemSoup var9 = var22;
+-		var9.iconIndex = var1;
++		var9.setIconIndex(var1);
+ 		bowlSoup = var9;
+ 		var21 = new ItemSword(27, 0);
+ 		var1 = 68;
+ 		var8 = var21;
+-		var8.iconIndex = var1;
++		var8.setIconIndex(var1);
+ 		swordGold = var8;
+ 		var10000 = new ItemSpade(28, 0);
+ 		var1 = 84;
+ 		var0 = var10000;
+-		var0.iconIndex = var1;
++		var0.setIconIndex(var1);
+ 		shovelGold = var0;
+ 		var15 = new ItemPickaxe(29, 0);
+ 		var1 = 100;
+ 		var2 = var15;
+-		var2.iconIndex = var1;
++		var2.setIconIndex(var1);
+ 		pickaxeGold = var2;
+ 		var16 = new ItemAxe(30, 0);
+ 		var1 = 116;
+ 		var3 = var16;
+-		var3.iconIndex = var1;
++		var3.setIconIndex(var1);
+ 		axeGold = var3;
+ 		var20 = new Item(31);
+ 		var1 = 8;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		silk = var7;
+ 		var20 = new Item(32);
+ 		var1 = 24;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		feather = var7;
+ 		var20 = new Item(33);
+ 		var1 = 40;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		gunpowder = var7;
+ 		ItemHoe var23 = new ItemHoe(34, 0);
+ 		short var11 = 128;
+ 		ItemHoe var10 = var23;
+-		var10.iconIndex = var11;
++		var10.setIconIndex(var11);
+ 		hoeWood = var10;
+ 		var23 = new ItemHoe(35, 1);
+ 		var11 = 129;
+ 		var10 = var23;
+-		var10.iconIndex = var11;
++		var10.setIconIndex(var11);
+ 		hoeStone = var10;
+ 		var23 = new ItemHoe(36, 2);
+ 		var11 = 130;
+ 		var10 = var23;
+-		var10.iconIndex = var11;
++		var10.setIconIndex(var11);
+ 		hoeSteel = var10;
+ 		var23 = new ItemHoe(37, 3);
+ 		var11 = 131;
+ 		var10 = var23;
+-		var10.iconIndex = var11;
++		var10.setIconIndex(var11);
+ 		hoeDiamond = var10;
+ 		var23 = new ItemHoe(38, 4);
+ 		var11 = 132;
+ 		var10 = var23;
+-		var10.iconIndex = var11;
++		var10.setIconIndex(var11);
+ 		hoeGold = var10;
+ 		ItemSeeds var24 = new ItemSeeds(39, Block.crops.blockID);
+ 		var1 = 9;
+ 		ItemSeeds var12 = var24;
+-		var12.iconIndex = var1;
++		var12.setIconIndex(var1);
+ 		seeds = var12;
+ 		var20 = new Item(40);
+ 		var1 = 25;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		wheat = var7;
+ 		var18 = new ItemFood(41, 5);
+ 		var1 = 41;
+ 		var5 = var18;
+-		var5.iconIndex = var1;
++		var5.setIconIndex(var1);
+ 		bread = var5;
+ 		ItemArmor var25 = new ItemArmor(42, 0, 0, 0);
+ 		var1 = 0;
+ 		ItemArmor var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		helmetLeather = var13;
+ 		var25 = new ItemArmor(43, 0, 0, 1);
+ 		var1 = 16;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		plateLeather = var13;
+ 		var25 = new ItemArmor(44, 0, 0, 2);
+ 		var1 = 32;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		legsLeather = var13;
+ 		var25 = new ItemArmor(45, 0, 0, 3);
+ 		var1 = 48;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		bootsLeather = var13;
+ 		var25 = new ItemArmor(46, 1, 1, 0);
+ 		var1 = 1;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		helmetChain = var13;
+ 		var25 = new ItemArmor(47, 1, 1, 1);
+ 		var1 = 17;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		plateChain = var13;
+ 		var25 = new ItemArmor(48, 1, 1, 2);
+ 		var1 = 33;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		legsChain = var13;
+ 		var25 = new ItemArmor(49, 1, 1, 3);
+ 		var1 = 49;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		bootsChain = var13;
+ 		var25 = new ItemArmor(50, 2, 2, 0);
+ 		var1 = 2;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		helmetSteel = var13;
+ 		var25 = new ItemArmor(51, 2, 2, 1);
+ 		var1 = 18;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		plateSteel = var13;
+ 		var25 = new ItemArmor(52, 2, 2, 2);
+ 		var1 = 34;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		legsSteel = var13;
+ 		var25 = new ItemArmor(53, 2, 2, 3);
+ 		var1 = 50;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		bootsSteel = var13;
+ 		var25 = new ItemArmor(54, 3, 3, 0);
+ 		var1 = 3;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		helmetDiamond = var13;
+ 		var25 = new ItemArmor(55, 3, 3, 1);
+ 		var1 = 19;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		plateDiamond = var13;
+ 		var25 = new ItemArmor(56, 3, 3, 2);
+ 		var1 = 35;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		legsDiamond = var13;
+ 		var25 = new ItemArmor(57, 3, 3, 3);
+ 		var1 = 51;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		bootsDiamond = var13;
+ 		var25 = new ItemArmor(58, 1, 4, 0);
+ 		var1 = 4;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		helmetGold = var13;
+ 		var25 = new ItemArmor(59, 1, 4, 1);
+ 		var1 = 20;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		plateGold = var13;
+ 		var25 = new ItemArmor(60, 1, 4, 2);
+ 		var1 = 36;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		legsGold = var13;
+ 		var25 = new ItemArmor(61, 1, 4, 3);
+ 		var1 = 52;
+ 		var13 = var25;
+-		var13.iconIndex = var1;
++		var13.setIconIndex(var1);
+ 		bootsGold = var13;
+ 		var20 = new Item(62);
+ 		var1 = 6;
+ 		var7 = var20;
+-		var7.iconIndex = var1;
++		var7.setIconIndex(var1);
+ 		flint = var7;
+ 		var18 = new ItemFood(63, 3);
+ 		var1 = 87;
+ 		var5 = var18;
+-		var5.iconIndex = var1;
++		var5.setIconIndex(var1);
+ 		porkRaw = var5;
+ 		var18 = new ItemFood(64, 8);
+ 		var1 = 88;
+ 		var5 = var18;
+-		var5.iconIndex = var1;
++		var5.setIconIndex(var1);
+ 		porkCooked = var5;
+ 		ItemPainting var26 = new ItemPainting(65);
+ 		var1 = 26;
+ 		ItemPainting var14 = var26;
+-		var14.iconIndex = var1;
++		var14.setIconIndex(var1);
+ 		painting = var14;
++		bed = (new ItemBed(66)).setIconIndex(45);
+ 	}
+ }
+--- a/net/minecraft/game/item/recipe/CraftingManager.java
++++ b/net/minecraft/game/item/recipe/CraftingManager.java
+@@ -38,6 +38,7 @@
+ 		this.addRecipe(new ItemStack(Item.striker, 1), new Object[]{"A ", " B", Character.valueOf('A'), Item.ingotIron, Character.valueOf('B'), Item.flint});
+ 		this.addRecipe(new ItemStack(Item.bread, 1), new Object[]{"###", Character.valueOf('#'), Item.wheat});
+ 		this.addRecipe(new ItemStack(Item.painting, 1), new Object[]{"###", "#X#", "###", Character.valueOf('#'), Block.planks, Character.valueOf('X'), Block.clothGray});
++		this.addRecipe(new ItemStack(Item.bed, 1), new Object[]{"###", "XXX", Character.valueOf('#'), Block.clothGray, Character.valueOf('X'), Block.planks});
+ 		Collections.sort(this.recipes, new RecipeSorter(this));
+ 		System.out.println(this.recipes.size() + " recipes");
+ 	}
+@@ -95,6 +96,10 @@
+ 	}
+ 
+ 	public final ItemStack findMatchingRecipe(int[] var1) {
++		if(isAnyWoolBedRecipe(var1)) {
++			return new ItemStack(Item.bed, 1);
++		}
++
+ 		for(int var2 = 0; var2 < this.recipes.size(); ++var2) {
+ 			CraftingRecipe var3 = (CraftingRecipe)this.recipes.get(var2);
+ 			if(var3.matchRecipe(var1)) {
+@@ -104,4 +109,28 @@
+ 
+ 		return null;
+ 	}
++
++	private static boolean isAnyWoolBedRecipe(int[] var0) {
++		if(var0 == null || var0.length != 9) {
++			return false;
++		} else {
++			for(int var1 = 0; var1 <= 1; ++var1) {
++				int var2 = var1 == 0 ? 2 : 0;
++				boolean var3 = var0[var2 * 3] == -1 && var0[var2 * 3 + 1] == -1 && var0[var2 * 3 + 2] == -1;
++				if(var3) {
++					boolean var4 = isClothBlock(var0[var1 * 3]) && isClothBlock(var0[var1 * 3 + 1]) && isClothBlock(var0[var1 * 3 + 2]);
++					boolean var5 = var0[(var1 + 1) * 3] == Block.planks.blockID && var0[(var1 + 1) * 3 + 1] == Block.planks.blockID && var0[(var1 + 1) * 3 + 2] == Block.planks.blockID;
++					if(var4 && var5) {
++						return true;
++					}
++				}
++			}
++
++			return false;
++		}
++	}
++
++	private static boolean isClothBlock(int var0) {
++		return var0 >= Block.clothRed.blockID && var0 <= Block.clothWhite.blockID;
++	}
+ }
+--- a/net/minecraft/game/level/World.java
++++ b/net/minecraft/game/level/World.java
+@@ -28,6 +28,7 @@
+ 	public byte[] blocks;
+ 	public byte[] data;
+ 	public String name;
++	public String saveFolderName;
+ 	public String authorName;
+ 	public long createTime;
+ 	public int xSpawn;
+@@ -338,6 +339,16 @@
+ 		}
+ 	}
+ 
++	public final boolean setBlockAndMetadataWithNotify(int var1, int var2, int var3, int var4, int var5) {
++		if(this.setBlock(var1, var2, var3, var4)) {
++			this.setBlockMetadata(var1, var2, var3, var5);
++			this.notifyBlocksOfNeighborChange(var1, var2, var3, var4);
++			return true;
++		} else {
++			return false;
++		}
++	}
++
+ 	public final void notifyBlocksOfNeighborChange(int var1, int var2, int var3, int var4) {
+ 		this.notifyBlockOfNeighborChange(var1 - 1, var2, var3, var4);
+ 		this.notifyBlockOfNeighborChange(var1 + 1, var2, var3, var4);
+@@ -516,6 +527,21 @@
+ 		}
+ 
+ 		return var2;
++	}
++
++	public final boolean isNighttime() {
++		if(this.skyBrightness > 15) {
++			return false;
++		} else {
++			float var1 = this.getCelestialAngle(1.0F);
++			float var2 = MathHelper.cos(var1 * (float)Math.PI * 2.0F);
++			return var2 <= 0.125F;
++		}
++	}
++
++	public final void setTimeToMorning() {
++		this.worldTime = 0;
++		this.updateChunkLight(this.getSkyBrightness());
+ 	}
+ 
+ 	public final void tick() {
+@@ -1595,7 +1621,7 @@
+ 			IWorldAccess var2 = (IWorldAccess)this.worldAccesses.get(var1);
+ 
+ 			for(int var3 = 0; var3 < this.entityMap.entities.size(); ++var3) {
+-				var2.releaseEntitySkin((Entity)this.entityMap.entities.get(var1));
++				var2.releaseEntitySkin((Entity)this.entityMap.entities.get(var3));
+ 			}
+ 		}
+ 
+--- a/net/minecraft/game/level/block/Block.java
++++ b/net/minecraft/game/level/block/Block.java
+@@ -92,6 +92,7 @@
+ 	public static final Block tilledField;
+ 	public static final Block stoneOvenIdle;
+ 	public static final Block stoneOvenActive;
++	public static final Block bed;
+ 	public int blockIndexInTexture;
+ 	public final int blockID;
+ 	private float hardness;
+@@ -710,6 +711,11 @@
+ 		var0 = var10000;
+ 		var0.stepSound = var1;
+ 		stoneOvenActive = var0.setLightValue(14.0F / 16.0F);
++		var10000 = (new BlockBed(63)).setHardness(0.2F);
++		var1 = soundWoodFootstep;
++		var0 = var10000;
++		var0.stepSound = var1;
++		bed = var0;
+ 
+ 		for(int var2 = 0; var2 < 256; ++var2) {
+ 			if(blocksList[var2] != null) {
