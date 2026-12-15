@@ -60,15 +60,16 @@ def build_mc_patch(version_json_path):
 
 def build_prism_multimc_zip(mod_jar_path, version_json_path, out_zip_path):
     mc_patch = build_mc_patch(version_json_path)
+    mod_jar_name = os.path.basename(mod_jar_path)
 
     jarmod_patch = {
         "formatVersion": 1,
         "jarMods": [
             {
-                "MMC-displayname": "inbedev-mod.jar",
-                "MMC-filename": "inbedev-mod.jar",
+                "MMC-displayname": mod_jar_name,
+                "MMC-filename": mod_jar_name,
                 "MMC-hint": "local",
-                "name": "org.multimc.jarmods:inbedev-mod:1.0.0",
+                "name": "org.multimc.jarmods:inbedev:1.0.0-in-20100223",
             }
         ],
         "name": "Inbedev (jar mod)",
@@ -125,7 +126,7 @@ def build_prism_multimc_zip(mod_jar_path, version_json_path, out_zip_path):
         zf.writestr("mmc-pack.json", json.dumps(mmc_pack, indent=4) + "\n")
         zf.writestr("patches/net.minecraft.json", json.dumps(mc_patch, indent=4) + "\n")
         zf.writestr("patches/org.multimc.jarmod.inbedev.json", json.dumps(jarmod_patch, indent=4) + "\n")
-        zf.writestr("jarmods/inbedev-mod.jar", mod_jar_bytes)
+        zf.writestr(f"jarmods/{mod_jar_name}", mod_jar_bytes)
         zf.writestr(".minecraft/", "")
 
 
@@ -135,9 +136,9 @@ def main():
     reobf_dir = os.path.join("workspace", "minecraft", "reobf")
     orig_jar = os.path.join("workspace", "jars", "minecraft.jar")
     version_json = os.path.join("workspace", "conf", "version.json")
-    mod_jar = os.path.join("dist", "inbedev-mod.jar")
+    mod_jar = os.path.join("dist", "inbedev-1.0.0-in-20100223.jar")
     client_jar = os.path.join("dist", "inbedev-client.jar")
-    instance_zip = os.path.join("dist", "Inbedev-Prism-MultiMC.zip")
+    instance_zip = os.path.join("dist", "inbedev-1.0.0-in-20100223.zip")
 
     mod_entries = {}
     for root, _, files in os.walk(reobf_dir):
