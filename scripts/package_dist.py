@@ -137,7 +137,7 @@ def main():
     version_json = os.path.join("workspace", "conf", "version.json")
     mod_jar = os.path.join("dist", "inbedev-mod.jar")
     client_jar = os.path.join("dist", "inbedev-client.jar")
-    instance_zip = os.path.join("dist", "inbedev-1.0.0+in-20100223.zip")
+    instance_zip = os.path.join("dist", "Inbedev-Prism-MultiMC.zip")
 
     mod_entries = {}
     for root, _, files in os.walk(reobf_dir):
