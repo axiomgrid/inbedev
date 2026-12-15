@@ -39,17 +39,22 @@ inbedev-saves/
 
 Download the latest files from the **[Releases](https://github.com/axiomgrid/inbedev/releases/latest)** page, or import directly by URL:
 
-### Option 1: Prism Launcher / MultiMC (recommended)
+### Option 1: Prism Launcher / MultiMC — Direct URL Import (recommended)
 1. In **Prism Launcher** or **MultiMC**, click **Add Instance → Import**, paste this URL, and click **OK**:
    ```text
    https://github.com/axiomgrid/inbedev/releases/latest/download/Inbedev-Prism-MultiMC.zip
    ```
-   *(Or download [`Inbedev-Prism-MultiMC.zip`](https://github.com/axiomgrid/inbedev/releases/latest/download/Inbedev-Prism-MultiMC.zip) directly and drag-and-drop it onto Prism/MultiMC.)*
 2. Ensure **Java 8** is configured in Prism (**Settings → Java → Auto-detect** or enable **Auto-download Java** — the instance requests `jre-legacy` / Java 8).
 3. Click **Launch**. Prism automatically fetches vanilla Indev `in-20100223`, LWJGL 2, LaunchWrapper, and sound assets, and applies `inbedev-mod.jar`.
 4. Saves live in your instance's `.minecraft/inbedev-saves/`.
 
-### Option 2: Betacraft Launcher (manual Jar Mod)
+### Option 2: Prism Launcher / MultiMC — Zip Download
+1. Download [`Inbedev-Prism-MultiMC.zip`](https://github.com/axiomgrid/inbedev/releases/latest/download/Inbedev-Prism-MultiMC.zip).
+2. Drag and drop the `.zip` onto **Prism Launcher** or **MultiMC** (or click **Add Instance → Import** and browse to the file).
+3. Ensure **Java 8** is configured in Prism and click **Launch**.
+4. Saves live in your instance's `.minecraft/inbedev-saves/`.
+
+### Option 3: Betacraft Launcher — Manual Jar Mod
 1. Select **Indev `in-20100223`** in **Betacraft Launcher** (using **Java 8**).
 2. Download [`inbedev-mod.jar`](https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-mod.jar) and add it as a Jar Mod in the instance's Mods settings.
 3. Saves live in your instance's `.minecraft/inbedev-saves/`.
