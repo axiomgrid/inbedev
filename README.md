@@ -40,7 +40,7 @@ inbedev-saves/
 Download the latest files from the **Releases** page:
 
 ### Option 1: Prism Launcher / MultiMC (recommended)
-1. Download **`Inbedev-Prism-MultiMC.zip`** *(or **`Indev-20100223-Vanilla-Prism-MultiMC.zip`** for unmodded Indev `in-20100223`)*.
+1. Download **`Inbedev-Prism-MultiMC.zip`**.
 2. Drag and drop the `.zip` onto **Prism Launcher** or **MultiMC** (or click **Add Instance → Import**).
 3. Ensure **Java 8** is configured in Prism (**Settings → Java → Auto-detect** or enable **Auto-download Java** — the instance requests `jre-legacy` / Java 8).
 4. Click **Launch**. Prism automatically fetches vanilla Indev `in-20100223`, LWJGL 2, LaunchWrapper, and sound assets, and applies `inbedev-mod.jar`.
@@ -77,7 +77,7 @@ This repository contains only original source files (`mod/src/`), unified patche
    cd ..
    python scripts/package_dist.py
    ```
-   This outputs `dist/Inbedev-Prism-MultiMC.zip`, `dist/inbedev-mod.jar`, and `dist/Indev-20100223-Vanilla-Prism-MultiMC.zip`.
+   This outputs `dist/Inbedev-Prism-MultiMC.zip` and `dist/inbedev-mod.jar`.
 
 *(When making edits inside `workspace/minecraft/src/`, run `python scripts/export_patches.py` to update `mod/src/` and `mod/patches/inbedev.patch`.)*
 

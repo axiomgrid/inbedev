@@ -129,51 +129,6 @@ def build_prism_multimc_zip(mod_jar_path, version_json_path, out_zip_path):
         zf.writestr(".minecraft/", "")
 
 
-def build_vanilla_prism_multimc_zip(version_json_path, out_zip_path):
-    mc_patch = build_mc_patch(version_json_path)
-
-    mmc_pack = {
-        "components": [
-            {
-                "cachedName": "LWJGL 2",
-                "cachedVersion": "2.9.4-nightly-20150209",
-                "cachedVolatile": True,
-                "dependencyOnly": True,
-                "uid": "org.lwjgl",
-                "version": "2.9.4-nightly-20150209",
-            },
-            {
-                "cachedName": "Minecraft",
-                "cachedRequires": [
-                    {
-                        "suggests": "2.9.4-nightly-20150209",
-                        "uid": "org.lwjgl",
-                    }
-                ],
-                "cachedVersion": "in-20100223",
-                "important": True,
-                "uid": "net.minecraft",
-                "version": "in-20100223",
-            },
-        ],
-        "formatVersion": 1,
-    }
-
-    instance_cfg = (
-        "[General]\n"
-        "ConfigVersion=1.2\n"
-        "InstanceType=OneSix\n"
-        "iconKey=default\n"
-        "name=Minecraft Indev (in-20100223)\n"
-        "notes=Unmodded Minecraft Indev 20100223 using LaunchWrapper. Requires Java 8.\n"
-    )
-
-    with zipfile.ZipFile(out_zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("instance.cfg", instance_cfg)
-        zf.writestr("mmc-pack.json", json.dumps(mmc_pack, indent=4) + "\n")
-        zf.writestr("patches/net.minecraft.json", json.dumps(mc_patch, indent=4) + "\n")
-        zf.writestr(".minecraft/", "")
-
 
 def main():
     os.makedirs("dist", exist_ok=True)
@@ -183,7 +138,6 @@ def main():
     mod_jar = os.path.join("dist", "inbedev-mod.jar")
     client_jar = os.path.join("dist", "inbedev-client.jar")
     instance_zip = os.path.join("dist", "Inbedev-Prism-MultiMC.zip")
-    vanilla_zip = os.path.join("dist", "Indev-20100223-Vanilla-Prism-MultiMC.zip")
 
     mod_entries = {}
     for root, _, files in os.walk(reobf_dir):
@@ -223,14 +177,12 @@ def main():
             if arc not in written:
                 zout.writestr(arc, mod_entries[arc])
 
-    # 3. EULA-compliant Prism Launcher / MultiMC importable instance zips (Inbedev + Vanilla Indev)
+    # 3. EULA-compliant Prism Launcher / MultiMC importable instance zip
     build_prism_multimc_zip(mod_jar, version_json, instance_zip)
-    build_vanilla_prism_multimc_zip(version_json, vanilla_zip)
 
     print(f"Built {mod_jar} ({len(mod_entries)} entries)")
     print(f"Built {client_jar}")
     print(f"Built {instance_zip}")
-    print(f"Built {vanilla_zip}")
 
 
 if __name__ == "__main__":
