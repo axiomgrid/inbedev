@@ -31,10 +31,16 @@ def main():
     mod_src_dir = os.path.join("mod", "src")
     patches_dir = os.path.join("mod", "patches")
 
-    if os.path.exists(mod_src_dir):
-        shutil.rmtree(mod_src_dir)
     os.makedirs(mod_src_dir, exist_ok=True)
     os.makedirs(patches_dir, exist_ok=True)
+
+    # Remove any stale files in mod/src that are no longer in NEW_FILES
+    expected = set(os.path.normpath(os.path.join(mod_src_dir, *rel.split("/"))) for rel in NEW_FILES)
+    for root, _, files in os.walk(mod_src_dir):
+        for fn in files:
+            full = os.path.normpath(os.path.join(root, fn))
+            if full not in expected:
+                os.remove(full)
 
     # 1. Copy brand-new Java files written from scratch
     for rel in NEW_FILES:

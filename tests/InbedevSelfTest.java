@@ -18,6 +18,8 @@ public class InbedevSelfTest {
 	static class TestPlayer extends EntityPlayer {
 		List messages = new ArrayList();
 		int sleepGuiOpens = 0;
+		int nightCaptureCallbacks = 0;
+		boolean nightCallbackWasNighttime = false;
 		int wakeUpCompletedCount = 0;
 		int wakeUpEarlyCount = 0;
 		File gameDir;
@@ -33,6 +35,11 @@ public class InbedevSelfTest {
 
 		public void onSleepGuiOpen() {
 			++this.sleepGuiOpens;
+		}
+
+		public void onBeforeAdvanceToMorning() {
+			++this.nightCaptureCallbacks;
+			this.nightCallbackWasNighttime = this.worldObj.isNighttime();
 		}
 
 		public void onWakeUpFromSleep(boolean completed) {
@@ -209,6 +216,7 @@ public class InbedevSelfTest {
 				player.onLivingUpdate();
 			}
 			check(!player.isPlayerSleeping() && player.wakeUpCompletedCount == 1, "Full sleep completed");
+			check(player.nightCaptureCallbacks == 1 && player.nightCallbackWasNighttime, "Night screenshot callback fired at nighttime before advancing to morning");
 			check(w.worldTime == 0, "Time advanced to morning");
 
 			FileInputStream fis = new FileInputStream(InbedevSaveManager.getSaveFile(tempGameDir));
@@ -277,10 +285,60 @@ public class InbedevSelfTest {
 			safePlayer.attackEntityFrom(null, 20);
 			check(safePlayer.health <= 0 && !safePlayer.diedAtWorldBorder, "Normal death leaves diedAtWorldBorder=false");
 			System.out.println("[PASS] World border death (diedAtWorldBorder=true) vs normal death (diedAtWorldBorder=false)");
+
+			// 8. Night/day lighting flush & per-island Archive slideshow + .mclevel preservation
+			w.setTimeToNightForScreenshot();
+			w.flushAllLighting();
+			check(w.worldTime == 15600 && w.skylightSubtracted == 4 && w.isNighttime(), "Night screenshot lighting flushed to skylight 4");
+			w.setTimeToMorning();
+			w.flushAllLighting();
+			check(w.worldTime == 0 && w.skylightSubtracted == 15 && !w.isNighttime(), "Morning lighting flushed to skylight 15");
+
+			File curDir = InbedevSaveManager.getCurrentIslandDir(tempGameDir);
+			InbedevSaveManager.clearCurrentIslandSlides(tempGameDir);
+			check(InbedevSaveManager.getNextSlideSequence(curDir) == 1, "Fresh current-island starts at sequence 1");
+			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 1, false, false));
+			check(InbedevSaveManager.getNextSlideSequence(curDir) == 2, "Sequence increments to 2 after Day 1 shot");
+			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 2, true, false));
+			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 2, false, false));
+			check(InbedevSaveManager.getNextSlideSequence(curDir) == 3, "Paired night+day sleep slides share sequence 2, next is 3");
+
+			// Archive the island with its slides + final world.mclevel + final night/day slides
+			File archDir = InbedevSaveManager.createNextArchiveIslandDir(tempGameDir);
+			InbedevSaveManager.moveCurrentIslandSlidesToArchive(tempGameDir, archDir);
+			File archSave = new File(archDir, InbedevSaveManager.ARCHIVE_SAVE_FILE_NAME);
+			InbedevSaveManager.saveWorldToFile(w2, archSave, new LevelLoader((IProgressUpdate)null) {});
+			int finalSeq = InbedevSaveManager.getNextSlideSequence(archDir);
+			check(finalSeq == 3, "Archived island continues sequence at 3 for final shots");
+			writeDummyPng(InbedevSaveManager.getSlideFile(archDir, finalSeq, true, true));
+			writeDummyPng(InbedevSaveManager.getSlideFile(archDir, finalSeq, false, true));
+
+			// Start a fresh current island with 1 day + 1 sleep pair
+			InbedevSaveManager.clearCurrentIslandSlides(tempGameDir);
+			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 1, false, false));
+			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 2, true, false));
+			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 2, false, false));
+			InbedevSaveManager.saveSingleWorld(tempGameDir, w, new LevelLoader((IProgressUpdate)null) {});
+
+			List archiveIslands = InbedevSaveManager.listArchiveIslands(tempGameDir);
+			check(archiveIslands.size() == 3, "Archive lists Current + Archived + Legacy island (got " + archiveIslands.size() + ")");
+			InbedevSaveManager.ArchiveIsland page0 = (InbedevSaveManager.ArchiveIsland)archiveIslands.get(0);
+			InbedevSaveManager.ArchiveIsland page1 = (InbedevSaveManager.ArchiveIsland)archiveIslands.get(1);
+			InbedevSaveManager.ArchiveIsland page2 = (InbedevSaveManager.ArchiveIsland)archiveIslands.get(2);
+			check(page0.isCurrent && page0.hasSaveFile() && page0.dayFrames.size() == 2 && page0.nightFrames.size() == 1, "Page 0 is Current Island with 2 day / 1 night slides and save.mclevel");
+			check(!page1.isCurrent && page1.hasSaveFile() && page1.dayFrames.size() == 3 && page1.nightFrames.size() == 2, "Page 1 is Archived Island with 3 day / 2 night slides and world.mclevel");
+			check(!page2.isCurrent && !page2.hasSaveFile() && page2.dayFrames.size() == 1 && page2.nightFrames.size() == 0, "Page 2 is Legacy v1.0.0 memorial");
+			System.out.println("[PASS] Per-island Archive slideshow, night/day pairing, .mclevel backup & legacy compatibility");
 		} finally {
 			deleteRecursive(tempGameDir);
 		}
 
 		System.out.println("ALL INBEDEV SELF-TESTS PASSED!");
+	}
+
+	private static void writeDummyPng(File f) throws Exception {
+		java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+		out.write(new byte[]{(byte)137, 80, 78, 71, 13, 10, 26, 10});
+		out.close();
 	}
 }

@@ -10,6 +10,7 @@ public class VerifyDistJar {
 		Class cItem = Class.forName("net.minecraft.a.b.i");
 		Class cItemBed = Class.forName("net.minecraft.a.b.ItemBed");
 		Class cWorld = Class.forName("net.minecraft.a.a.g");
+		Class cLight = Class.forName("net.minecraft.a.a.h");
 		Class cPlayer = Class.forName("net.minecraft.a.c.e.a");
 		Class cPlayerSP = Class.forName("net.minecraft.client.g.a");
 		Class cMinecraft = Class.forName("net.minecraft.client.d");
@@ -22,6 +23,8 @@ public class VerifyDistJar {
 		Class cGuiMain = Class.forName("net.minecraft.client.r");
 		Class cRenderBlocks = Class.forName("net.minecraft.client.a.f");
 		Class cSaveMgr = Class.forName("net.minecraft.client.InbedevSaveManager");
+		Class cArchiveIsland = Class.forName("net.minecraft.client.InbedevSaveManager$ArchiveIsland");
+		Class cSlideFrame = Class.forName("net.minecraft.client.InbedevSaveManager$SlideFrame");
 		Class cTexture = Class.forName("net.minecraft.client.InbedevTexture");
 		Class cCraft = Class.forName("net.minecraft.a.b.a.f");
 
