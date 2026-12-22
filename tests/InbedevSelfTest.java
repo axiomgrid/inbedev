@@ -18,10 +18,10 @@ public class InbedevSelfTest {
 	static class TestPlayer extends EntityPlayer {
 		List messages = new ArrayList();
 		int sleepGuiOpens = 0;
-		int nightCaptureCallbacks = 0;
-		boolean nightCallbackWasNighttime = false;
 		int wakeUpCompletedCount = 0;
 		int wakeUpEarlyCount = 0;
+		int sidewaysDriftCount = 0;
+		boolean dreamMode = false;
 		File gameDir;
 
 		TestPlayer(World w, File dir) {
@@ -33,13 +33,16 @@ public class InbedevSelfTest {
 			this.messages.add(msg);
 		}
 
+		public boolean canSleepAnytime() {
+			return this.dreamMode;
+		}
+
 		public void onSleepGuiOpen() {
 			++this.sleepGuiOpens;
 		}
 
-		public void onBeforeAdvanceToMorning() {
-			++this.nightCaptureCallbacks;
-			this.nightCallbackWasNighttime = this.worldObj.isNighttime();
+		public void onDreamSidewaysDrift() {
+			++this.sidewaysDriftCount;
 		}
 
 		public void onWakeUpFromSleep(boolean completed) {
@@ -216,7 +219,6 @@ public class InbedevSelfTest {
 				player.onLivingUpdate();
 			}
 			check(!player.isPlayerSleeping() && player.wakeUpCompletedCount == 1, "Full sleep completed");
-			check(player.nightCaptureCallbacks == 1 && player.nightCallbackWasNighttime, "Night screenshot callback fired at nighttime before advancing to morning");
 			check(w.worldTime == 0, "Time advanced to morning");
 
 			FileInputStream fis = new FileInputStream(InbedevSaveManager.getSaveFile(tempGameDir));
@@ -258,77 +260,172 @@ public class InbedevSelfTest {
 			check(loaded2.getBlockId(12, 11, 12) == Block.brick.blockID, "New world overwrote previous save");
 			System.out.println("[PASS] Previous world screenshot archived & preserved across new world overwrite");
 
-			// 7. World border instant death (all 4 horizontal edges + bottom void)
+			// 7. Vanilla waking border (no death, no pushback), bottom void death, and 2.5s outside-border sideways drift in dreams
 			w.difficultySetting = 0;
-			float[][] borderCoords = new float[][]{
-				{0.2F, 12.0F, 16.0F},
-				{31.8F, 12.0F, 16.0F},
-				{16.0F, 12.0F, 0.2F},
-				{16.0F, 12.0F, 31.8F},
-				{16.0F, -1.0F, 16.0F}
-			};
-			for(int b = 0; b < borderCoords.length; ++b) {
-				TestPlayer bp = new TestPlayer(w, tempGameDir);
-				bp.health = 20;
-				bp.setPositionAndRotation(borderCoords[b][0], borderCoords[b][1], borderCoords[b][2], 0.0F, 0.0F);
-				check(bp.isAtWorldBorder(), "Border case " + b + " detected");
-				bp.onLivingUpdate();
-				check(bp.health == 0 && bp.diedAtWorldBorder, "Border case " + b + " immediately killed player with diedAtWorldBorder=true");
+			TestPlayer wakingOutside = new TestPlayer(w, tempGameDir);
+			wakingOutside.health = 20;
+			wakingOutside.setPositionAndRotation(-1.5F, 12.62F, 16.0F, 0.0F, 0.0F);
+			wakingOutside.onLivingUpdate();
+			check(wakingOutside.health == 20 && wakingOutside.dreamEdgeTicks == 0, "Waking player outside horizontal border stays alive (vanilla Indev behavior)");
+
+			// Bottom void still kills immediately (kick up in dreams, respawn while awake)
+			TestPlayer voidPlayer = new TestPlayer(w, tempGameDir);
+			voidPlayer.health = 20;
+			voidPlayer.setPositionAndRotation(16.0F, -1.0F, 16.0F, 0.0F, 0.0F);
+			voidPlayer.onLivingUpdate();
+			check(voidPlayer.health == 0 && voidPlayer.diedAtWorldBorder && !voidPlayer.diedAtHorizontalBorder, "Bottom void kills immediately");
+
+			// Dream horizontal border: inside border does NOT charge; 2.5s (50 ticks) outside border drifts sideways
+			TestPlayer dreamEdge = new TestPlayer(w, tempGameDir);
+			dreamEdge.dreamMode = true;
+			dreamEdge.health = 20;
+			dreamEdge.setPositionAndRotation(0.5F, 12.62F, 16.0F, 0.0F, 0.0F);
+			dreamEdge.onLivingUpdate();
+			check(!dreamEdge.isOutsideHorizontalBorder() && dreamEdge.dreamEdgeTicks == 0, "Standing inside dream border does not start sideways timer");
+
+			for(int t = 0; t < 20; ++t) {
+				dreamEdge.setPositionAndRotation(-1.0F, 12.62F, 16.0F, 0.0F, 0.0F);
+				dreamEdge.motionX = dreamEdge.motionY = dreamEdge.motionZ = 0.0F;
+				dreamEdge.onLivingUpdate();
 			}
+			check(dreamEdge.dreamEdgeTicks == 20 && dreamEdge.sidewaysDriftCount == 0 && dreamEdge.health == 20, "20 ticks outside border charges dreamEdgeTicks without triggering early");
+			// Returning inside border decays ticks
+			dreamEdge.setPositionAndRotation(16.0F, 12.62F, 16.0F, 0.0F, 0.0F);
+			dreamEdge.motionX = dreamEdge.motionY = dreamEdge.motionZ = 0.0F;
+			dreamEdge.onLivingUpdate();
+			check(dreamEdge.dreamEdgeTicks == 18, "Returning inside border decays dreamEdgeTicks");
+			// 50 ticks outside border triggers sideways drift cleanly
+			dreamEdge.dreamEdgeTicks = 0;
+			for(int t = 0; t < 50; ++t) {
+				dreamEdge.setPositionAndRotation(33.0F, 12.62F, 16.0F, 0.0F, 0.0F);
+				dreamEdge.motionX = dreamEdge.motionY = dreamEdge.motionZ = 0.0F;
+				dreamEdge.onLivingUpdate();
+			}
+			check(dreamEdge.sidewaysDriftCount == 1 && dreamEdge.dreamEdgeTicks == 0 && dreamEdge.health == 20, "50 ticks outside border triggers sideways drift without dying");
+
 			TestPlayer safePlayer = new TestPlayer(w, tempGameDir);
 			safePlayer.health = 20;
-			safePlayer.setPositionAndRotation(16.0F, 12.0F, 16.0F, 0.0F, 0.0F);
-			check(!safePlayer.isAtWorldBorder(), "Center of world is not at border");
+			safePlayer.setPositionAndRotation(16.0F, 12.62F, 16.0F, 0.0F, 0.0F);
+			check(!safePlayer.isOutsideHorizontalBorder(), "Center of world is inside border");
 			safePlayer.onLivingUpdate();
-			check(safePlayer.health == 20 && !safePlayer.diedAtWorldBorder, "Player in center stays alive");
-			// Normal death keeps diedAtWorldBorder == false (so Game Over shows Respawn only)
+			check(safePlayer.health == 20, "Player in center stays alive");
 			safePlayer.attackEntityFrom(null, 20);
 			check(safePlayer.health <= 0 && !safePlayer.diedAtWorldBorder, "Normal death leaves diedAtWorldBorder=false");
-			System.out.println("[PASS] World border death (diedAtWorldBorder=true) vs normal death (diedAtWorldBorder=false)");
+			System.out.println("[PASS] Vanilla waking border, bottom void death, and 2.5s outside-border dream sideways drift");
 
-			// 8. Night/day lighting flush & per-island Archive slideshow + .mclevel preservation
-			w.setTimeToNightForScreenshot();
-			w.flushAllLighting();
-			check(w.worldTime == 15600 && w.skylightSubtracted == 4 && w.isNighttime(), "Night screenshot lighting flushed to skylight 4");
-			w.setTimeToMorning();
-			w.flushAllLighting();
-			check(w.worldTime == 0 && w.skylightSubtracted == 15 && !w.isNighttime(), "Morning lighting flushed to skylight 15");
+			// 8. Category roll (50/25/25), weighted dream selection (new weight = sum + 1), score persistence & Day Dreams
+			java.util.Random rng = new java.util.Random(42L);
+			int cNormal = 0, cSweet = 0, cNight = 0;
+			for(int i = 0; i < 4000; ++i) {
+				String cat = InbedevSaveManager.rollDreamCategory(rng);
+				if(InbedevSaveManager.CATEGORY_NORMAL.equals(cat)) ++cNormal;
+				else if(InbedevSaveManager.CATEGORY_SWEET.equals(cat)) ++cSweet;
+				else if(InbedevSaveManager.CATEGORY_NIGHTMARE.equals(cat)) ++cNight;
+			}
+			check(cNormal > 1800 && cNormal < 2200, "Normal roll ~50% (got " + cNormal + "/4000)");
+			check(cSweet > 850 && cSweet < 1150, "Sweet roll ~25% (got " + cSweet + "/4000)");
+			check(cNight > 850 && cNight < 1150, "Nightmare roll ~25% (got " + cNight + "/4000)");
 
-			File curDir = InbedevSaveManager.getCurrentIslandDir(tempGameDir);
-			InbedevSaveManager.clearCurrentIslandSlides(tempGameDir);
-			check(InbedevSaveManager.getNextSlideSequence(curDir) == 1, "Fresh current-island starts at sequence 1");
-			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 1, false, false));
-			check(InbedevSaveManager.getNextSlideSequence(curDir) == 2, "Sequence increments to 2 after Day 1 shot");
-			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 2, true, false));
-			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 2, false, false));
-			check(InbedevSaveManager.getNextSlideSequence(curDir) == 3, "Paired night+day sleep slides share sequence 2, next is 3");
+			// Create 2 normal dreams (score 1 and score 4), 1 sweet dream (score 1)
+			File normDirA = InbedevSaveManager.createNextDreamDir(tempGameDir, "normal");
+			InbedevSaveManager.saveWorldToFile(w2, new File(normDirA, InbedevSaveManager.DREAM_SAVE_FILE_NAME), new LevelLoader((IProgressUpdate)null) {});
+			writeDummyPng(new File(normDirA, InbedevSaveManager.DREAM_MAP_FILE_NAME));
+			InbedevSaveManager.writeDreamMeta(normDirA, InbedevSaveManager.CATEGORY_NORMAL, 1, InbedevSaveManager.ORIGIN_DREAM);
 
-			// Archive the island with its slides + final world.mclevel + final night/day slides
-			File archDir = InbedevSaveManager.createNextArchiveIslandDir(tempGameDir);
-			InbedevSaveManager.moveCurrentIslandSlidesToArchive(tempGameDir, archDir);
-			File archSave = new File(archDir, InbedevSaveManager.ARCHIVE_SAVE_FILE_NAME);
-			InbedevSaveManager.saveWorldToFile(w2, archSave, new LevelLoader((IProgressUpdate)null) {});
-			int finalSeq = InbedevSaveManager.getNextSlideSequence(archDir);
-			check(finalSeq == 3, "Archived island continues sequence at 3 for final shots");
-			writeDummyPng(InbedevSaveManager.getSlideFile(archDir, finalSeq, true, true));
-			writeDummyPng(InbedevSaveManager.getSlideFile(archDir, finalSeq, false, true));
+			File normDirB = InbedevSaveManager.createNextDreamDir(tempGameDir, "normal");
+			InbedevSaveManager.saveWorldToFile(w, new File(normDirB, InbedevSaveManager.DREAM_SAVE_FILE_NAME), new LevelLoader((IProgressUpdate)null) {});
+			writeDummyPng(new File(normDirB, InbedevSaveManager.DREAM_MAP_FILE_NAME));
+			InbedevSaveManager.writeDreamMeta(normDirB, InbedevSaveManager.CATEGORY_NORMAL, 4, InbedevSaveManager.ORIGIN_DREAM);
 
-			// Start a fresh current island with 1 day + 1 sleep pair
-			InbedevSaveManager.clearCurrentIslandSlides(tempGameDir);
-			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 1, false, false));
-			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 2, true, false));
-			writeDummyPng(InbedevSaveManager.getSlideFile(curDir, 2, false, false));
+			File sweetDir = InbedevSaveManager.createNextDreamDir(tempGameDir, "sweet");
+			InbedevSaveManager.saveWorldToFile(w, new File(sweetDir, InbedevSaveManager.DREAM_SAVE_FILE_NAME), new LevelLoader((IProgressUpdate)null) {});
+			writeDummyPng(new File(sweetDir, InbedevSaveManager.DREAM_MAP_FILE_NAME));
+			InbedevSaveManager.writeDreamMeta(sweetDir, InbedevSaveManager.CATEGORY_SWEET, 1, InbedevSaveManager.ORIGIN_DREAM);
+
 			InbedevSaveManager.saveSingleWorld(tempGameDir, w, new LevelLoader((IProgressUpdate)null) {});
+			check(normDirA.exists() && normDirB.exists() && sweetDir.exists(), "dreams/ preserved across saveSingleWorld");
 
-			List archiveIslands = InbedevSaveManager.listArchiveIslands(tempGameDir);
-			check(archiveIslands.size() == 3, "Archive lists Current + Archived + Legacy island (got " + archiveIslands.size() + ")");
-			InbedevSaveManager.ArchiveIsland page0 = (InbedevSaveManager.ArchiveIsland)archiveIslands.get(0);
-			InbedevSaveManager.ArchiveIsland page1 = (InbedevSaveManager.ArchiveIsland)archiveIslands.get(1);
-			InbedevSaveManager.ArchiveIsland page2 = (InbedevSaveManager.ArchiveIsland)archiveIslands.get(2);
-			check(page0.isCurrent && page0.hasSaveFile() && page0.dayFrames.size() == 2 && page0.nightFrames.size() == 1, "Page 0 is Current Island with 2 day / 1 night slides and save.mclevel");
-			check(!page1.isCurrent && page1.hasSaveFile() && page1.dayFrames.size() == 3 && page1.nightFrames.size() == 2, "Page 1 is Archived Island with 3 day / 2 night slides and world.mclevel");
-			check(!page2.isCurrent && !page2.hasSaveFile() && page2.dayFrames.size() == 1 && page2.nightFrames.size() == 0, "Page 2 is Legacy v1.0.0 memorial");
-			System.out.println("[PASS] Per-island Archive slideshow, night/day pairing, .mclevel backup & legacy compatibility");
+			// Category filtering strictly separates categories
+			List normDreams = InbedevSaveManager.listDreamableEntriesByCategory(tempGameDir, InbedevSaveManager.CATEGORY_NORMAL);
+			List sweetDreams = InbedevSaveManager.listDreamableEntriesByCategory(tempGameDir, InbedevSaveManager.CATEGORY_SWEET);
+			List nightDreams = InbedevSaveManager.listDreamableEntriesByCategory(tempGameDir, InbedevSaveManager.CATEGORY_NIGHTMARE);
+			check(normDreams.size() == 2, "2 Normal dreams found (got " + normDreams.size() + ")");
+			check(sweetDreams.size() == 1, "1 Sweet dream found");
+			check(nightDreams.size() == 0, "0 Nightmare dreams found");
+
+			// Empty category always returns null (brand-new dream)
+			check(InbedevSaveManager.pickWeightedDreamOrNew(nightDreams, rng) == null, "Empty category always picks brand-new dream");
+
+			// Weighted selection with scores 1 + 4 -> new weight = 6, total = 11 (A: 1/11, B: 4/11, New: 6/11)
+			int pickA = 0, pickB = 0, pickNew = 0;
+			for(int i = 0; i < 11000; ++i) {
+				InbedevSaveManager.DreamEntry picked = InbedevSaveManager.pickWeightedDreamOrNew(normDreams, rng);
+				if(picked == null) ++pickNew;
+				else if(picked.folder.equals(normDirA)) ++pickA;
+				else if(picked.folder.equals(normDirB)) ++pickB;
+			}
+			check(pickA > 800 && pickA < 1200, "Score 1 dream picked ~1/11 (got " + pickA + "/11000)");
+			check(pickB > 3600 && pickB < 4400, "Score 4 dream picked ~4/11 (got " + pickB + "/11000)");
+			check(pickNew > 5600 && pickNew < 6400, "Brand-new dream picked ~6/11 (got " + pickNew + "/11000)");
+
+			// Score increment persists to meta.txt
+			InbedevSaveManager.DreamEntry sweetEntry = (InbedevSaveManager.DreamEntry)sweetDreams.get(0);
+			check(sweetEntry.score == 1, "Initial score is 1");
+			int newScore = InbedevSaveManager.incrementDreamScore(sweetEntry);
+			check(newScore == 2, "incrementDreamScore returns 2");
+			List reloadedSweet = InbedevSaveManager.listDreamableEntriesByCategory(tempGameDir, InbedevSaveManager.CATEGORY_SWEET);
+			check(((InbedevSaveManager.DreamEntry)reloadedSweet.get(0)).score == 2, "Incremented score persisted to meta.txt");
+
+			// Day Dreams lists Waking + 3 saved dreams + 1 legacy PNG = 5 entries
+			List dayDreams = InbedevSaveManager.listDayDreamEntries(tempGameDir);
+			check(dayDreams.size() == 5, "Day Dreams lists Waking + 3 dreams + 1 legacy PNG (got " + dayDreams.size() + ")");
+			check(((InbedevSaveManager.DreamEntry)dayDreams.get(0)).isWakingWorld, "First Day Dream is Waking Island");
+
+			// Lighting flush & sleeping anytime in a Paradise dream (skyBrightness = 16)
+			World paradise = createFlatTestWorld();
+			paradise.skyBrightness = 16;
+			paradise.skylightSubtracted = 15;
+			paradise.worldTime = 0;
+			paradise.flushAllLighting();
+			check(!paradise.isNighttime(), "Paradise is perpetual daytime");
+			paradise.setBlockWithNotify(15, 11, 15, Block.bed.blockID);
+			paradise.setBlockMetadata(15, 11, 15, 0);
+			paradise.setBlockWithNotify(15, 11, 16, Block.bed.blockID);
+			paradise.setBlockMetadata(15, 11, 16, 8);
+			TestPlayer dreamer = new TestPlayer(paradise, tempGameDir);
+			dreamer.dreamMode = true;
+			dreamer.setPositionAndRotation(15.5F, 12.62F, 14.5F, 0.0F, 0.0F);
+			Block.bed.blockActivated(paradise, 15, 11, 16, dreamer);
+			check(dreamer.isPlayerSleeping(), "Can sleep anytime inside a Paradise dream");
+			for(int t = 0; t < 100; ++t) {
+				dreamer.onLivingUpdate();
+			}
+			check(!dreamer.isPlayerSleeping() && dreamer.wakeUpCompletedCount == 1, "Dream sleep completes after 100 ticks even in Paradise");
+
+			// 9. Depth-scaled surrealism (Layer 1 mostly Island/Inland & Square/Long; Layer 3+ mostly Floating/Flat & Deep; 25% Woods in Normal; Small/Normal only)
+			int l1Surreal = 0, l3Surreal = 0, l1Deep = 0, l3Deep = 0, normWoods = 0;
+			for(int i = 0; i < 2000; ++i) {
+				int[] p1 = InbedevSaveManager.rollDreamWorldParams(InbedevSaveManager.CATEGORY_NORMAL, 1, rng);
+				check(p1[2] == 0 || p1[2] == 1, "Dream size is Small or Normal only");
+				check(p1[3] == 0 || p1[3] == 3, "Normal Dream theme is Normal or Woods");
+				if(p1[3] == 3) ++normWoods;
+				if(p1[0] == 2 || p1[0] == 3) ++l1Surreal;
+				if(p1[1] == 2) ++l1Deep;
+
+				int[] p3 = InbedevSaveManager.rollDreamWorldParams(InbedevSaveManager.CATEGORY_SWEET, 3, rng);
+				check(p3[3] == 2, "Sweet Dream is always Paradise");
+				if(p3[0] == 2 || p3[0] == 3) ++l3Surreal;
+				if(p3[1] == 2) ++l3Deep;
+
+				int[] pn = InbedevSaveManager.rollDreamWorldParams(InbedevSaveManager.CATEGORY_NIGHTMARE, 2, rng);
+				check(pn[3] == 1, "Nightmare is always Hell");
+			}
+			check(normWoods > 400 && normWoods < 600, "Normal Dreams ~25% Woods (got " + normWoods + "/2000)");
+			check(l1Surreal < 650 && l3Surreal > 1550, "Floating/Flat scales up with dream depth (L1=" + l1Surreal + ", L3=" + l3Surreal + ")");
+			check(l1Deep < 450 && l3Deep > 1050, "Deep shape scales up with dream depth (L1=" + l1Deep + ", L3=" + l3Deep + ")");
+			check(InbedevSaveManager.formatDreamWorldDesc(2, 2, 1, 2).equals("Floating Deep"), "formatDreamWorldDesc formats Floating Deep");
+			check(InbedevSaveManager.formatDreamWorldDesc(1, 1, 0, 3).equals("Woods Island Long"), "formatDreamWorldDesc includes Woods prefix");
+			System.out.println("[PASS] Category roll, weighted dream scoring, depth-scaled world types, Day Dreams, & Paradise dream sleep");
 		} finally {
 			deleteRecursive(tempGameDir);
 		}

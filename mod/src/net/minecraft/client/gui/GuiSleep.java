@@ -49,7 +49,8 @@ public final class GuiSleep extends GuiScreen {
 
 			int var5 = (int)(var4 * 220.0F) << 24;
 			drawRect(0, 0, this.width, this.height, var5);
-			drawCenteredString(this.fontRenderer, "Sleeping...", this.width / 2, this.height - 60, 16777215);
+			String var6 = this.mc.isInDream() ? "Descending to Dream Layer " + (this.mc.getDreamDepth() + 1) + "..." : "Falling asleep...";
+			drawCenteredString(this.fontRenderer, var6, this.width / 2, this.height - 60, 16777215);
 		}
 
 		super.drawScreen(var1, var2, var3);

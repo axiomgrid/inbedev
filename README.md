@@ -1,13 +1,16 @@
 # Minecraft Inbedev
 
-A modded version of the final Minecraft Indev build (**Indev `in-20100223`**) built around a single-world survival loop: craft a bed to sleep and save your island, respawn at your last bed on normal death, or step off the world border to retire your island forever into an **Archive** of day/night progress slideshows and explorable read-only museum saves.
+A modded version of the final Minecraft Indev build (**Indev `in-20100223`**) built around a single waking island and nested **Dreams**: craft a bed to sleep and save your island, drift into weighted Dreams (Normal Dreams, Sweet Dreams in Paradise, and Nightmares in Hell), and view illuminated snapshots of your waking world and dreams in **Day Dreams**.
 
 ## Core Gameplay Loop
 
-1. **One world at a time:** Click **Continue** on the title screen to resume your current world — or immediately generate a new default island (`Island` / `Square` / `Normal 256×256×64` / `Normal`) if none exists yet. There is no manual delete button.
-2. **Sleep to save:** Manual saving is disabled. Crafting and sleeping in a bed at night is the only way to save progress after initial world creation. Each completed sleep records both a **night** and a **daylight** isometric map into that island's slideshow.
-3. **Normal death → Respawn:** Dying to mobs, lava, falling, or drowning shows **Respawn** only, returning you to your last save (your last bed wake-up, or Day 1's initial save).
-4. **World border → Retire the world:** Reaching the edge of the world kills you immediately and shows **Generate new world** only. Starting a new world archives your island's full day/night slideshow, final night/day maps, and final `.mclevel` save into the **Archive**, overwrites the active save, and drops you onto a new island.
+1. **One permanent waking world per instance:** Click **Continue** on the title screen to resume your waking world — or generate your one default island (`Island` / `Square` / `Normal 256×256×64` / `Normal`) on a fresh instance. There is no delete or "Generate new world" button; to start a brand-new waking world, create a new launcher instance.
+2. **Sleep to save & enter a Dream:** Manual saving is disabled. Crafting and sleeping in a bed at night saves your waking world (`save.mclevel` + illuminated `save.png`) and immediately drops you into **Dream Layer 1**.
+3. **Instant death while awake:** Any death in the waking world skips the death screen and immediately returns you to your last waking save (`save.mclevel`). The horizontal world border behaves like vanilla Indev (no border death).
+4. **Navigating Dream Layers (3 directions, no death screens):**
+   - **Down (`Layer N → N+1`):** Sleep in a bed (allowed at any time of day inside a dream) to **save** that dream's progress + screenshot and descend one layer deeper.
+   - **Up (`Layer N → N-1`):** **Die** (mobs, lava, fall damage, drowning, or falling into the bottom void `y <= 0`) for an instant "kick" that wakes you up one shallower layer (returning to your waking world from Layer 1).
+   - **Sideways (`Layer N → Layer N`):** Cross past the **horizontal `X`/`Z` border** of a dream and stay outside for **2.5 seconds** to drift into another dream on the same layer (returning inside the border cancels).
 
 ## Features
 
@@ -17,33 +20,37 @@ A modded version of the final Minecraft Indev build (**Indev `in-20100223`**) bu
 - **Night Sleeping Mechanics**
   - Right-click a bed at night to lie down (checks daytime, reach distance, and nearby hostile mobs on Easy/Normal/Hard).
   - Smooth darkening sleep screen with a **Leave Bed** button (`ESC` or clicking wakes up early without advancing time or saving).
-  - Sleeping through the night (~5 seconds) captures a **night** isometric screenshot right before advancing time to morning, updates your spawn point, overwrites `inbedev-saves/save.mclevel`, captures a paired **daylight** isometric screenshot, and updates `inbedev-saves/save.png`.
-- **Archive, Day/Night Slideshows & Read-Only Island Visits**
-  - Click **Archive** on the title screen to browse **one page per island**, covering both your **Current Island** and every **Abandoned Island** (`< Island` / `Island >` or Up/Down keys).
-  - Step through each island's build history with **`< Prev Shot` / `Next Shot >`** (Left/Right keys) and flip between **`View: Day`** and **`View: Night`** (`Space` or `T`) to compare your island in sunlight vs. nighttime torchlight.
-  - **Visit Island (Read-Only):** Load back into any archived island's final `.mclevel` in-game to walk through your houses, caves, and chests — nothing ever saves, sleeping is disabled, and `ESC` offers **Return to Archive**.
-  - **Open `.mclevel`:** Open the island's save folder directly in your OS file manager with the `.mclevel` file highlighted so you can back up, inspect, or share it.
-  - Every active save's latest daylight isometric map (`inbedev-saves/save.png`) also serves as the **Main Menu background**. *(Legacy v1.0.0 screenshots in `previous-worlds/` remain viewable automatically.)*
+  - Sleeping through the night (~5 seconds) advances time to morning, updates your spawn point, overwrites `inbedev-saves/save.mclevel`, updates the illuminated `inbedev-saves/save.png`, and descends into **Dream Layer 1**.
+- **Weighted Nested Dreams (Accessed Only During Sleep)**
+  - **1. Category Roll:** When entering a dream, the game first rolls the dream type: **50% Normal Dream** (75% Normal theme / 25% misty Woods theme), **25% Sweet Dream** (Paradise theme), or **25% Nightmare** (Hell theme with lava ocean & crimson sky).
+  - **2. Weighted Selection by Dream Score:** Every saved `.mclevel` dream tracks a **score** starting at `1`, which increments by **`+1` each time it is entered in a dream**. The game filters saved dreams of the rolled category and picks randomly weighted by each dream's score, while a **brand-new world** of that category gets weight `sum(existing scores) + 1` — giving empty categories a 100% chance of generating fresh worlds and smoothly settling toward a 50/50 split between recurring dreams and brand-new dreams.
+  - **3. Depth-Scaled Surreal World Generation:** Newly generated dreams use Indev's **Small** (128) or **Normal** (256) sizes across all four world types (`Island`, `Inland`, `Floating`, `Flat`) and all three shapes (`Square`, `Long`, `Deep`), scaling more surreal the deeper you go:
+    - **Layer 1:** mostly grounded (`Island`/`Inland`, `Square`/`Long`), with occasional `Floating`/`Flat`/`Deep`.
+    - **Layer 2+:** shifts heavily toward **`Floating`** (sky islands), **`Deep`** (256-tall worlds, including multi-tiered floating islands), and liminal **`Flat`** planes.
+  - **4. Instant Initial Save & Starter Bed:** Every newly generated dream spawns with a bed inside the starter house and immediately saves its initial `world.mclevel`, `map.png`, and `meta.txt` on first load — so it appears right away in **Day Dreams** and is never lost even if you die or drift sideways immediately.
+  - **5. Moving Between Dream Layers:**
+    - **Sleep in a bed (Down):** Saves your changes and updates the dream's Day Dream screenshot (morning daylight for Normal/Woods, Paradise daylight for Sweet Dreams, authentic Hell brightness for Nightmares), then descends to **`Layer N + 1`**.
+    - **Die or fall into bottom void `y <= 0` (Up / Kick):** Instantaneously wakes you up to **`Layer N - 1`** (or back to your waking world from Layer 1) without saving unslept dream changes.
+    - **Cross past the horizontal `X`/`Z` border for 2.5s (Sideways):** Stepping outside a dream's border fades in a dreamy mist countdown and after 2.5 seconds transports you into a different dream on the **same `Layer N`** via the weighted dream algorithm (stepping back inside cancels).
+- **Day Dreams (Screenshots & `.mclevel` Export)**
+  - Open **Day Dreams** from the title screen or pause menu (`ESC`, when not dreaming) to browse a **single isometric screenshot** for your Waking Island and every saved dream (Normal, Sweet Dream, or Nightmare), along with each dream's world type/shape, category, and dream count (`Dreamt Nx`).
+  - Click **`Open .mclevel`** to open the save folder in your OS file manager with the `.mclevel` file highlighted. *(Walking inside dream worlds happens only via Dreams during sleep.)*
+  - Your waking world's illuminated isometric map (`inbedev-saves/save.png`) also serves as the **Main Menu background**.
 - **Controls & UI**
   - Default **Inventory** keybind changed from `I` to **`E`**.
-  - Version label (`Minecraft Inbedev v1.0.1 (in-20100223)`) displayed in the top-left of the title screen and in-game HUD.
+  - Version label (`Minecraft Inbedev v1.0.2 (in-20100223)`) displayed in the top-left of the title screen and in-game HUD (including your current Dream Layer & type while dreaming).
 
 ## Save Folder Layout
 
 ```text
 inbedev-saves/
-  save.mclevel                          # Active world save (overwritten on bed wake-up or new world)
-  save.png                              # Active world latest daylight isometric map (Main Menu background)
-  current-island/                       # Active island's progress slideshow
-    0001_day.png                        # Day 1 creation map
-    0002_night.png                      # Sleep #1 night map
-    0002_day.png                        # Sleep #1 morning map
-    ...
-  archive/                              # Retired islands (one folder per island)
-    island_YYYY-MM-DD_HH-mm-ss/
-      world.mclevel                     # Final .mclevel save (used by Visit Island & Open .mclevel)
-      0001_day.png                      # Preserved slideshow frames + final night/day maps
-      ...
+  save.mclevel                          # Permanent waking world save (never modified by dreams)
+  save.png                              # Illuminated waking world isometric map (Main Menu background)
+  dreams/                               # Remembered dreams (Normal / Sweet Dream / Nightmare)
+    normal_YYYY-MM-DD_HH-mm-ss/
+      world.mclevel                     # Playable .mclevel save (updated when waking up from it)
+      map.png                           # Single illuminated isometric screenshot (shown in Day Dreams)
+      meta.txt                          # Dream category (normal/sweet/nightmare), score, and origin
 ```
 
 ## How to Play
@@ -53,21 +60,21 @@ Download the latest files from the **[Releases](https://github.com/axiomgrid/inb
 ### Option 1: Prism Launcher / MultiMC — Direct URL Import (recommended)
 1. In **Prism Launcher** or **MultiMC**, click **Add Instance → Import**, paste this URL, and click **OK**:
    ```text
-   https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.1-in-20100223.zip
+   https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.2-in-20100223.zip
    ```
 2. Ensure **Java 8** is configured in Prism (**Settings → Java → Auto-detect** or enable **Auto-download Java** — the instance requests `jre-legacy` / Java 8).
-3. Click **Launch**. Prism automatically fetches vanilla Indev `in-20100223`, LWJGL 2, LaunchWrapper, and sound assets, and applies `inbedev-1.0.1-in-20100223.jar`.
+3. Click **Launch**. Prism automatically fetches vanilla Indev `in-20100223`, LWJGL 2, LaunchWrapper, and sound assets, and applies `inbedev-1.0.2-in-20100223.jar`.
 4. Saves live in your instance's `.minecraft/inbedev-saves/`.
 
 ### Option 2: Prism Launcher / MultiMC — Zip Download
-1. Download [`inbedev-1.0.1-in-20100223.zip`](https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.1-in-20100223.zip).
+1. Download [`inbedev-1.0.2-in-20100223.zip`](https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.2-in-20100223.zip).
 2. Drag and drop the `.zip` onto **Prism Launcher** or **MultiMC** (or click **Add Instance → Import** and browse to the file).
 3. Ensure **Java 8** is configured in Prism and click **Launch**.
 4. Saves live in your instance's `.minecraft/inbedev-saves/`.
 
 ### Option 3: Betacraft Launcher — Manual Jar Mod
 1. Select **Indev `in-20100223`** in **Betacraft Launcher** (using **Java 8**).
-2. Download [`inbedev-1.0.1-in-20100223.jar`](https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.1-in-20100223.jar) and add it as a Jar Mod in the instance's Mods settings.
+2. Download [`inbedev-1.0.2-in-20100223.jar`](https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.2-in-20100223.jar) and add it as a Jar Mod in the instance's Mods settings.
 3. Saves live in your instance's `.minecraft/inbedev-saves/`.
 
 ## Building from Source
@@ -96,7 +103,7 @@ This repository contains only original source files (`mod/src/`), unified patche
    cd ..
    python scripts/package_dist.py
    ```
-   This outputs `dist/inbedev-1.0.1-in-20100223.zip` and `dist/inbedev-1.0.1-in-20100223.jar`.
+   This outputs `dist/inbedev-1.0.2-in-20100223.zip` and `dist/inbedev-1.0.2-in-20100223.jar`.
 
 *(When making edits inside `workspace/minecraft/src/`, run `python scripts/export_patches.py` to update `mod/src/` and `mod/patches/inbedev.patch`.)*
 

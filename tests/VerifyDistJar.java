@@ -23,8 +23,8 @@ public class VerifyDistJar {
 		Class cGuiMain = Class.forName("net.minecraft.client.r");
 		Class cRenderBlocks = Class.forName("net.minecraft.client.a.f");
 		Class cSaveMgr = Class.forName("net.minecraft.client.InbedevSaveManager");
-		Class cArchiveIsland = Class.forName("net.minecraft.client.InbedevSaveManager$ArchiveIsland");
-		Class cSlideFrame = Class.forName("net.minecraft.client.InbedevSaveManager$SlideFrame");
+		Class cDreamEntry = Class.forName("net.minecraft.client.InbedevSaveManager$DreamEntry");
+		Class cDreamLayer = Class.forName("net.minecraft.client.InbedevSaveManager$DreamLayer");
 		Class cTexture = Class.forName("net.minecraft.client.InbedevTexture");
 		Class cCraft = Class.forName("net.minecraft.a.b.a.f");
 

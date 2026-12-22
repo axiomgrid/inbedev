@@ -1,16 +1,20 @@
 package net.minecraft.client;
 
 import java.awt.Desktop;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Random;
 import net.minecraft.game.level.LevelLoader;
 import net.minecraft.game.level.World;
 
@@ -18,55 +22,258 @@ public final class InbedevSaveManager {
 	public static final String SAVES_DIR_NAME = "inbedev-saves";
 	public static final String SAVE_FILE_NAME = "save.mclevel";
 	public static final String SCREENSHOT_FILE_NAME = "save.png";
-	public static final String CURRENT_ISLAND_DIR_NAME = "current-island";
-	public static final String ARCHIVE_DIR_NAME = "archive";
-	public static final String ARCHIVE_SAVE_FILE_NAME = "world.mclevel";
+	public static final String DREAMS_DIR_NAME = "dreams";
+	public static final String DREAM_SAVE_FILE_NAME = "world.mclevel";
+	public static final String DREAM_MAP_FILE_NAME = "map.png";
+	public static final String DREAM_META_FILE_NAME = "meta.txt";
+	public static final String LEGACY_ARCHIVE_DIR_NAME = "archive";
 	public static final String HISTORY_DIR_NAME = "previous-worlds";
 
-	public static final class SlideFrame {
-		public final int sequence;
-		public final boolean isNight;
-		public final File file;
-		public final String label;
+	public static final String CATEGORY_NORMAL = "normal";
+	public static final String CATEGORY_SWEET = "sweet";
+	public static final String CATEGORY_NIGHTMARE = "nightmare";
 
-		public SlideFrame(int var1, boolean var2, File var3, String var4) {
-			this.sequence = var1;
-			this.isNight = var2;
-			this.file = var3;
-			this.label = var4;
-		}
-	}
+	public static final String ORIGIN_WAKING = "waking";
+	public static final String ORIGIN_DREAM = "dream";
+	public static final String ORIGIN_LEGACY = "legacy";
 
-	public static final class ArchiveIsland {
-		public final boolean isCurrent;
-		public final String title;
-		public final String subtitle;
+	public static final class DreamEntry {
+		public final boolean isWakingWorld;
+		public final String category;
+		public final String origin;
+		public int score;
+		public final String worldDesc;
 		public final File folder;
 		public final File saveFile;
-		public final List dayFrames;
-		public final List nightFrames;
+		public final File screenshotFile;
+		public final File metaFile;
+		public final String timestampLabel;
 
-		public ArchiveIsland(boolean var1, String var2, String var3, File var4, File var5, List var6, List var7) {
-			this.isCurrent = var1;
-			this.title = var2;
-			this.subtitle = var3;
-			this.folder = var4;
-			this.saveFile = var5;
-			this.dayFrames = var6;
-			this.nightFrames = var7;
+		public DreamEntry(boolean var1, String var2, String var3, int var4, String var5, File var6, File var7, File var8, File var9, String var10) {
+			this.isWakingWorld = var1;
+			this.category = normalizeCategory(var2);
+			this.origin = var3;
+			this.score = var4 > 0 ? var4 : 1;
+			this.worldDesc = var5 != null ? var5 : "";
+			this.folder = var6;
+			this.saveFile = var7;
+			this.screenshotFile = var8;
+			this.metaFile = var9;
+			this.timestampLabel = var10;
 		}
 
 		public boolean hasSaveFile() {
 			return this.saveFile != null && this.saveFile.exists() && this.saveFile.isFile() && this.saveFile.length() > 0L;
 		}
 
-		public List getFrames(boolean var1) {
-			return var1 ? this.nightFrames : this.dayFrames;
+		public boolean hasScreenshot() {
+			return this.screenshotFile != null && this.screenshotFile.exists() && this.screenshotFile.isFile() && this.screenshotFile.length() > 0L;
 		}
 
-		public int getTotalShots() {
-			return this.dayFrames.size() + this.nightFrames.size();
+		public String getDisplayCategory() {
+			if(this.isWakingWorld) {
+				return "Waking Island";
+			} else if(ORIGIN_LEGACY.equals(this.origin)) {
+				return "Legacy Day Dream";
+			} else if(CATEGORY_SWEET.equals(this.category)) {
+				return "Sweet Dream";
+			} else if(CATEGORY_NIGHTMARE.equals(this.category)) {
+				return "Nightmare";
+			} else {
+				return "Normal Dream";
+			}
 		}
+
+		public String getDreamTypeLabel() {
+			return getCategoryLabel(this.category);
+		}
+	}
+
+	public static final class DreamLayer {
+		public final File folder;
+		public final File saveFile;
+		public final String category;
+		public final String origin;
+		public final int score;
+		public final String worldDesc;
+
+		public DreamLayer(File var1, File var2, String var3, String var4, int var5, String var6) {
+			this.folder = var1;
+			this.saveFile = var2;
+			this.category = normalizeCategory(var3);
+			this.origin = var4;
+			this.score = var5 > 0 ? var5 : 1;
+			this.worldDesc = var6 != null ? var6 : "";
+		}
+	}
+
+	// Returns {worldType (0=Inland,1=Island,2=Floating,3=Flat), worldShape (0=Square,1=Long,2=Deep), worldSize (0=Small,1=Normal), worldTheme (0=Normal,1=Hell,2=Paradise,3=Woods)}
+	public static int[] rollDreamWorldParams(String var0, int var1, Random var2) {
+		String var3 = normalizeCategory(var0);
+		int var4;
+		if(CATEGORY_SWEET.equals(var3)) {
+			var4 = 2;
+		} else if(CATEGORY_NIGHTMARE.equals(var3)) {
+			var4 = 1;
+		} else {
+			// Normal Dreams: 25% Woods (3), 75% Normal (0)
+			var4 = var2.nextInt(4) == 0 ? 3 : 0;
+		}
+
+		// Depth-scaled surrealism for Type
+		int var5 = var2.nextInt(100);
+		int var6;
+		if(var1 <= 1) {
+			// Layer 1: 40% Island, 35% Inland, 15% Floating, 10% Flat
+			if(var5 < 40) {
+				var6 = 1;
+			} else if(var5 < 75) {
+				var6 = 0;
+			} else if(var5 < 90) {
+				var6 = 2;
+			} else {
+				var6 = 3;
+			}
+		} else if(var1 == 2) {
+			// Layer 2: 45% Floating, 25% Flat, 15% Island, 15% Inland
+			if(var5 < 45) {
+				var6 = 2;
+			} else if(var5 < 70) {
+				var6 = 3;
+			} else if(var5 < 85) {
+				var6 = 1;
+			} else {
+				var6 = 0;
+			}
+		} else {
+			// Layer 3+: 60% Floating, 25% Flat, 10% Island, 5% Inland
+			if(var5 < 60) {
+				var6 = 2;
+			} else if(var5 < 85) {
+				var6 = 3;
+			} else if(var5 < 95) {
+				var6 = 1;
+			} else {
+				var6 = 0;
+			}
+		}
+
+		// Depth-scaled surrealism for Shape
+		int var7 = var2.nextInt(100);
+		int var8;
+		if(var1 <= 1) {
+			// Layer 1: 55% Square, 30% Long, 15% Deep
+			if(var7 < 55) {
+				var8 = 0;
+			} else if(var7 < 85) {
+				var8 = 1;
+			} else {
+				var8 = 2;
+			}
+		} else if(var1 == 2) {
+			// Layer 2: 45% Deep, 30% Long, 25% Square
+			if(var7 < 45) {
+				var8 = 2;
+			} else if(var7 < 75) {
+				var8 = 1;
+			} else {
+				var8 = 0;
+			}
+		} else {
+			// Layer 3+: 60% Deep, 25% Long, 15% Square
+			if(var7 < 60) {
+				var8 = 2;
+			} else if(var7 < 85) {
+				var8 = 1;
+			} else {
+				var8 = 0;
+			}
+		}
+
+		// Size: Small (0 -> 128) or Normal (1 -> 256)
+		int var9 = var2.nextBoolean() ? 1 : 0;
+		return new int[]{var6, var8, var9, var4};
+	}
+
+	public static String formatDreamWorldDesc(int var0, int var1, int var2, int var3) {
+		String var4 = var0 == 0 ? "Inland" : (var0 == 2 ? "Floating" : (var0 == 3 ? "Flat" : "Island"));
+		String var5 = var1 == 1 ? "Long" : (var1 == 2 ? "Deep" : "Square");
+		if(var3 == 3) {
+			return "Woods " + var4 + " " + var5;
+		} else {
+			return var4 + " " + var5;
+		}
+	}
+
+	public static String normalizeCategory(String var0) {
+		if(var0 != null) {
+			String var1 = var0.trim().toLowerCase();
+			if(CATEGORY_SWEET.equals(var1)) {
+				return CATEGORY_SWEET;
+			}
+
+			if(CATEGORY_NIGHTMARE.equals(var1)) {
+				return CATEGORY_NIGHTMARE;
+			}
+		}
+
+		return CATEGORY_NORMAL;
+	}
+
+	public static String getCategoryLabel(String var0) {
+		String var1 = normalizeCategory(var0);
+		if(CATEGORY_SWEET.equals(var1)) {
+			return "Sweet Dream";
+		} else {
+			return CATEGORY_NIGHTMARE.equals(var1) ? "Nightmare" : "Normal Dream";
+		}
+	}
+
+	public static int getLevelTypeForCategory(String var0) {
+		String var1 = normalizeCategory(var0);
+		if(CATEGORY_SWEET.equals(var1)) {
+			return 2;
+		} else {
+			return CATEGORY_NIGHTMARE.equals(var1) ? 1 : 0;
+		}
+	}
+
+	// Category roll: 50% Normal, 25% Sweet Dream, 25% Nightmare
+	public static String rollDreamCategory(Random var0) {
+		int var1 = var0.nextInt(4);
+		if(var1 == 2) {
+			return CATEGORY_SWEET;
+		} else {
+			return var1 == 3 ? CATEGORY_NIGHTMARE : CATEGORY_NORMAL;
+		}
+	}
+
+	// Weighted pick: each existing dream in the category has weight = score;
+	// brand-new dream (returned as null) has weight = sum(existing scores) + 1.
+	public static DreamEntry pickWeightedDreamOrNew(List var0, Random var1) {
+		int var2 = 0;
+
+		for(int var3 = 0; var3 < var0.size(); ++var3) {
+			DreamEntry var4 = (DreamEntry)var0.get(var3);
+			int var5 = var4.score > 0 ? var4.score : 1;
+			var2 += var5;
+		}
+
+		int var8 = var2 + 1;
+		int var9 = var2 + var8;
+		int var6 = var1.nextInt(var9);
+
+		for(int var7 = 0; var7 < var0.size(); ++var7) {
+			DreamEntry var10 = (DreamEntry)var0.get(var7);
+			int var11 = var10.score > 0 ? var10.score : 1;
+			if(var6 < var11) {
+				return var10;
+			}
+
+			var6 -= var11;
+		}
+
+		return null;
 	}
 
 	public static File getSavesRoot(File var0) {
@@ -86,8 +293,8 @@ public final class InbedevSaveManager {
 		return new File(getSavesRoot(var0), SCREENSHOT_FILE_NAME);
 	}
 
-	public static File getCurrentIslandDir(File var0) {
-		File var1 = new File(getSavesRoot(var0), CURRENT_ISLAND_DIR_NAME);
+	public static File getDreamsRootDir(File var0) {
+		File var1 = new File(getSavesRoot(var0), DREAMS_DIR_NAME);
 		if(!var1.exists()) {
 			var1.mkdirs();
 		}
@@ -95,13 +302,231 @@ public final class InbedevSaveManager {
 		return var1;
 	}
 
-	public static File getArchiveRootDir(File var0) {
-		File var1 = new File(getSavesRoot(var0), ARCHIVE_DIR_NAME);
-		if(!var1.exists()) {
-			var1.mkdirs();
+	public static File createNextDreamDir(File var0, String var1) {
+		File var2 = getDreamsRootDir(var0);
+		String var3 = var1 != null && var1.length() > 0 ? var1 : "dream";
+		String var4 = (new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss")).format(new Date());
+		File var5 = new File(var2, var3 + "_" + var4);
+		int var6 = 2;
+
+		while(var5.exists()) {
+			var5 = new File(var2, var3 + "_" + var4 + "_" + var6);
+			++var6;
 		}
 
-		return var1;
+		var5.mkdirs();
+		return var5;
+	}
+
+	public static void writeDreamMeta(File var0, String var1, int var2, String var3) throws IOException {
+		writeDreamMeta(var0, var1, var2, var3, "");
+	}
+
+	public static void writeDreamMeta(File var0, String var1, int var2, String var3, String var4) throws IOException {
+		if(var0 != null) {
+			if(!var0.exists()) {
+				var0.mkdirs();
+			}
+
+			File var5 = new File(var0, DREAM_META_FILE_NAME + ".tmp");
+			File var6 = new File(var0, DREAM_META_FILE_NAME);
+			OutputStreamWriter var7 = new OutputStreamWriter(new FileOutputStream(var5), "UTF-8");
+
+			try {
+				var7.write("category=" + normalizeCategory(var1) + "\n");
+				var7.write("score=" + (var2 > 0 ? var2 : 1) + "\n");
+				var7.write("origin=" + (var3 != null && var3.length() > 0 ? var3 : ORIGIN_DREAM) + "\n");
+				if(var4 != null && var4.trim().length() > 0) {
+					var7.write("desc=" + var4.trim() + "\n");
+				}
+			} finally {
+				var7.close();
+			}
+
+			replaceFileAtomically(var5, var6);
+		}
+
+	}
+
+	public static int incrementDreamScore(DreamEntry var0) {
+		if(var0 == null || var0.isWakingWorld || var0.folder == null) {
+			return 1;
+		} else {
+			++var0.score;
+
+			try {
+				writeDreamMeta(var0.folder, var0.category, var0.score, var0.origin, var0.worldDesc);
+			} catch (IOException var2) {
+				var2.printStackTrace();
+			}
+
+			return var0.score;
+		}
+	}
+
+	public static List listDreamableEntriesByCategory(File var0, String var1) {
+		String var2 = normalizeCategory(var1);
+		List var3 = listAllSavedDreamEntries(var0);
+		ArrayList var4 = new ArrayList();
+
+		for(int var5 = 0; var5 < var3.size(); ++var5) {
+			DreamEntry var6 = (DreamEntry)var3.get(var5);
+			if(!var6.isWakingWorld && var6.hasSaveFile() && var2.equals(var6.category)) {
+				var4.add(var6);
+			}
+		}
+
+		return var4;
+	}
+
+	public static List listDayDreamEntries(File var0) {
+		ArrayList var1 = new ArrayList();
+		if(var0 == null) {
+			return var1;
+		} else {
+			File var2 = new File(var0, SAVES_DIR_NAME);
+			// 1. Active waking island first
+			File var3 = new File(var2, SAVE_FILE_NAME);
+			File var4 = new File(var2, SCREENSHOT_FILE_NAME);
+			boolean var5 = var3.exists() && var3.isFile() && var3.length() > 0L;
+			boolean var6 = var4.exists() && var4.isFile() && var4.length() > 0L;
+			if(var5 || var6) {
+				File var7 = var6 ? var4 : null;
+				String var8 = var5 ? formatScreenshotLabel(var3) : (var6 ? formatScreenshotLabel(var4) : "");
+				var1.add(new DreamEntry(true, CATEGORY_NORMAL, ORIGIN_WAKING, 1, "", var2, var5 ? var3 : null, var7, (File)null, var8));
+			}
+
+			// 2. All saved dreamable worlds
+			var1.addAll(listAllSavedDreamEntries(var0));
+
+			// 3. Legacy v1.0.0 PNG-only memorials in previous-worlds/
+			List var9 = listPreviousWorldScreenshots(var0);
+
+			for(int var10 = 0; var10 < var9.size(); ++var10) {
+				File var11 = (File)var9.get(var10);
+				var1.add(new DreamEntry(false, CATEGORY_NORMAL, ORIGIN_LEGACY, 1, "", var11.getParentFile(), (File)null, var11, (File)null, formatScreenshotLabel(var11)));
+			}
+
+			return var1;
+		}
+	}
+
+	public static List listAllSavedDreamEntries(File var0) {
+		ArrayList var1 = new ArrayList();
+		if(var0 == null) {
+			return var1;
+		} else {
+			File var2 = new File(var0, SAVES_DIR_NAME);
+			collectDreamFolders(new File(var2, DREAMS_DIR_NAME), ORIGIN_DREAM, var1);
+			// Backwards compatibility with v1.0.1 archive/ folders
+			collectDreamFolders(new File(var2, LEGACY_ARCHIVE_DIR_NAME), ORIGIN_DREAM, var1);
+			Collections.sort(var1, new Comparator() {
+				public int compare(Object var1, Object var2) {
+					DreamEntry var3 = (DreamEntry)var1;
+					DreamEntry var4 = (DreamEntry)var2;
+					long var5 = var3.saveFile != null ? var3.saveFile.lastModified() : var3.folder.lastModified();
+					long var7 = var4.saveFile != null ? var4.saveFile.lastModified() : var4.folder.lastModified();
+					if(var5 != var7) {
+						return var7 > var5 ? 1 : -1;
+					} else {
+						return var4.folder.getName().compareToIgnoreCase(var3.folder.getName());
+					}
+				}
+			});
+			return var1;
+		}
+	}
+
+	private static void collectDreamFolders(File var0, String var1, List var2) {
+		if(var0 != null && var0.exists() && var0.isDirectory()) {
+			File[] var3 = var0.listFiles();
+			if(var3 != null) {
+				for(int var4 = 0; var4 < var3.length; ++var4) {
+					File var5 = var3[var4];
+					if(var5.isDirectory()) {
+						DreamEntry var6 = readDreamFolderEntry(var5, var1);
+						if(var6 != null) {
+							var2.add(var6);
+						}
+					}
+				}
+			}
+		}
+
+	}
+
+	private static DreamEntry readDreamFolderEntry(File var0, String var1) {
+		File var2 = new File(var0, DREAM_SAVE_FILE_NAME);
+		boolean var3 = var2.exists() && var2.isFile() && var2.length() > 0L;
+		File var4 = findSingleScreenshotInDir(var0);
+		if(!var3 && var4 == null) {
+			return null;
+		} else {
+			String var5 = CATEGORY_NORMAL;
+			int var6 = 1;
+			String var7 = var1;
+			String var15 = "";
+			File var8 = new File(var0, DREAM_META_FILE_NAME);
+			if(var8.exists() && var8.isFile()) {
+				try {
+					BufferedReader var9 = new BufferedReader(new InputStreamReader(new FileInputStream(var8), "UTF-8"));
+
+					try {
+						String var10;
+						while((var10 = var9.readLine()) != null) {
+							int var11 = var10.indexOf(61);
+							if(var11 > 0) {
+								String var12 = var10.substring(0, var11).trim().toLowerCase();
+								String var13 = var10.substring(var11 + 1).trim();
+								if("category".equals(var12)) {
+									var5 = normalizeCategory(var13);
+								} else if("score".equals(var12)) {
+									try {
+										int var14 = Integer.parseInt(var13);
+										if(var14 > 0) {
+											var6 = var14;
+										}
+									} catch (NumberFormatException var19) {
+									}
+								} else if("origin".equals(var12) && var13.length() > 0) {
+									var7 = var13.toLowerCase();
+								} else if("desc".equals(var12)) {
+									var15 = var13;
+								}
+							}
+						}
+					} finally {
+						var9.close();
+					}
+				} catch (IOException var21) {
+				}
+			}
+
+			return new DreamEntry(false, var5, var7, var6, var15, var0, var3 ? var2 : null, var4, var8, formatFolderLabel(var0));
+		}
+	}
+
+	private static File findSingleScreenshotInDir(File var0) {
+		File var1 = new File(var0, DREAM_MAP_FILE_NAME);
+		if(var1.exists() && var1.isFile() && var1.length() > 0L) {
+			return var1;
+		} else {
+			// Fallback for legacy v1.0.1 archive folders: pick the latest PNG
+			File[] var2 = var0.listFiles();
+			File var3 = null;
+			if(var2 != null) {
+				for(int var4 = 0; var4 < var2.length; ++var4) {
+					File var5 = var2[var4];
+					if(var5.isFile() && var5.length() > 0L && var5.getName().toLowerCase().endsWith(".png")) {
+						if(var3 == null || var5.getName().compareToIgnoreCase(var3.getName()) > 0) {
+							var3 = var5;
+						}
+					}
+				}
+			}
+
+			return var3;
+		}
 	}
 
 	public static File getHistoryDir(File var0) {
@@ -111,109 +536,6 @@ public final class InbedevSaveManager {
 		}
 
 		return var1;
-	}
-
-	public static int getNextSlideSequence(File var0) {
-		int var1 = 0;
-		if(var0 != null && var0.exists() && var0.isDirectory()) {
-			File[] var2 = var0.listFiles();
-			if(var2 != null) {
-				for(int var3 = 0; var3 < var2.length; ++var3) {
-					File var4 = var2[var3];
-					if(var4.isFile() && var4.getName().toLowerCase().endsWith(".png")) {
-						int var5 = parseLeadingSequence(var4.getName());
-						if(var5 > var1) {
-							var1 = var5;
-						}
-					}
-				}
-			}
-		}
-
-		return var1 + 1;
-	}
-
-	public static File getSlideFile(File var0, int var1, boolean var2, boolean var3) {
-		if(!var0.exists()) {
-			var0.mkdirs();
-		}
-
-		String var4 = pad4(var1);
-		String var5 = var4 + (var3 ? "_final" : "") + (var2 ? "_night.png" : "_day.png");
-		return new File(var0, var5);
-	}
-
-	public static void clearCurrentIslandSlides(File var0) {
-		if(var0 != null) {
-			File var1 = new File(new File(var0, SAVES_DIR_NAME), CURRENT_ISLAND_DIR_NAME);
-			if(var1.exists() && var1.isDirectory()) {
-				File[] var2 = var1.listFiles();
-				if(var2 != null) {
-					for(int var3 = 0; var3 < var2.length; ++var3) {
-						deleteRecursive(var2[var3]);
-					}
-				}
-			}
-		}
-
-	}
-
-	public static File createNextArchiveIslandDir(File var0) {
-		File var1 = getArchiveRootDir(var0);
-		String var2 = (new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss")).format(new Date());
-		File var3 = new File(var1, "island_" + var2);
-		int var4 = 2;
-
-		while(var3.exists()) {
-			var3 = new File(var1, "island_" + var2 + "_" + var4);
-			++var4;
-		}
-
-		var3.mkdirs();
-		return var3;
-	}
-
-	public static void moveCurrentIslandSlidesToArchive(File var0, File var1) throws IOException {
-		if(var0 != null && var1 != null) {
-			if(!var1.exists()) {
-				var1.mkdirs();
-			}
-
-			int var2 = 0;
-			File var3 = new File(new File(var0, SAVES_DIR_NAME), CURRENT_ISLAND_DIR_NAME);
-			if(var3.exists() && var3.isDirectory()) {
-				File[] var4 = var3.listFiles();
-				if(var4 != null) {
-					for(int var5 = 0; var5 < var4.length; ++var5) {
-						File var6 = var4[var5];
-						if(var6.isFile() && var6.getName().toLowerCase().endsWith(".png") && var6.length() > 0L) {
-							File var7 = new File(var1, var6.getName());
-							replaceFileAtomically(var6, var7);
-							++var2;
-						}
-					}
-				}
-			}
-
-			if(var2 == 0) {
-				File var8 = getScreenshotFile(var0);
-				if(var8.exists() && var8.isFile() && var8.length() > 0L) {
-					copyFile(var8, getSlideFile(var1, 1, false, false));
-				}
-			}
-		}
-
-	}
-
-	public static void copyScreenshotToMainMenuBackground(File var0, File var1) throws IOException {
-		if(var0 != null && var1 != null && var0.exists() && var0.isFile() && var0.length() > 0L) {
-			File var2 = getSavesRoot(var1);
-			File var3 = new File(var2, SCREENSHOT_FILE_NAME + ".tmp");
-			File var4 = new File(var2, SCREENSHOT_FILE_NAME);
-			copyFile(var0, var3);
-			replaceFileAtomically(var3, var4);
-		}
-
 	}
 
 	public static File getNextPreviousWorldScreenshotFile(File var0) {
@@ -274,167 +596,16 @@ public final class InbedevSaveManager {
 		}
 	}
 
-	public static List listArchiveIslands(File var0) {
-		ArrayList var1 = new ArrayList();
-		if(var0 == null) {
-			return var1;
-		} else {
-			File var2 = new File(var0, SAVES_DIR_NAME);
-			// 1. Current active island first (if a save or current-island screenshots exist)
-			File var3 = new File(var2, SAVE_FILE_NAME);
-			File var4 = new File(var2, CURRENT_ISLAND_DIR_NAME);
-			ArrayList var5 = new ArrayList();
-			ArrayList var6 = new ArrayList();
-			collectSlidesFromDir(var4, var5, var6);
-			boolean var7 = var3.exists() && var3.isFile() && var3.length() > 0L;
-			if(var5.isEmpty() && var6.isEmpty()) {
-				File var8 = new File(var2, SCREENSHOT_FILE_NAME);
-				if(var8.exists() && var8.isFile() && var8.length() > 0L) {
-					var5.add(new SlideFrame(1, false, var8, "Current Save"));
-				}
-			}
-
-			if(var7 || !var5.isEmpty() || !var6.isEmpty()) {
-				var1.add(new ArchiveIsland(true, "Current Island", "Active survival world", var2, var7 ? var3 : null, var5, var6));
-			}
-
-			// 2. Archived islands in inbedev-saves/archive/ (newest first)
-			File var18 = new File(var2, ARCHIVE_DIR_NAME);
-			if(var18.exists() && var18.isDirectory()) {
-				File[] var9 = var18.listFiles();
-				ArrayList var10 = new ArrayList();
-				if(var9 != null) {
-					for(int var11 = 0; var11 < var9.length; ++var11) {
-						if(var9[var11].isDirectory()) {
-							var10.add(var9[var11]);
-						}
-					}
-				}
-
-				Collections.sort(var10, new Comparator() {
-					public int compare(Object var1, Object var2) {
-						File var3 = (File)var1;
-						File var4 = (File)var2;
-						int var5 = var4.getName().compareToIgnoreCase(var3.getName());
-						if(var5 != 0) {
-							return var5;
-						} else {
-							return var4.lastModified() > var3.lastModified() ? 1 : (var4.lastModified() < var3.lastModified() ? -1 : 0);
-						}
-					}
-				});
-
-				for(int var12 = 0; var12 < var10.size(); ++var12) {
-					File var13 = (File)var10.get(var12);
-					ArrayList var14 = new ArrayList();
-					ArrayList var15 = new ArrayList();
-					collectSlidesFromDir(var13, var14, var15);
-					File var16 = new File(var13, ARCHIVE_SAVE_FILE_NAME);
-					boolean var17 = var16.exists() && var16.isFile() && var16.length() > 0L;
-					if(var17 || !var14.isEmpty() || !var15.isEmpty()) {
-						var1.add(new ArchiveIsland(false, "Abandoned Island", formatArchiveFolderLabel(var13), var13, var17 ? var16 : null, var14, var15));
-					}
-				}
-			}
-
-			// 3. Legacy v1.0.0 single-PNG memorials in inbedev-saves/previous-worlds/
-			List var19 = listPreviousWorldScreenshots(var0);
-
-			for(int var20 = 0; var20 < var19.size(); ++var20) {
-				File var21 = (File)var19.get(var20);
-				ArrayList var22 = new ArrayList();
-				var22.add(new SlideFrame(1, false, var21, "Final Map"));
-				var1.add(new ArchiveIsland(false, "Abandoned Island (Legacy)", formatScreenshotLabel(var21), var21.getParentFile(), (File)null, var22, new ArrayList()));
-			}
-
-			return var1;
-		}
-	}
-
-	private static void collectSlidesFromDir(File var0, List var1, List var2) {
-		if(var0 != null && var0.exists() && var0.isDirectory()) {
-			File[] var3 = var0.listFiles();
-			if(var3 != null) {
-				for(int var4 = 0; var4 < var3.length; ++var4) {
-					File var5 = var3[var4];
-					if(var5.isFile() && var5.length() > 0L) {
-						String var6 = var5.getName().toLowerCase();
-						if(var6.endsWith(".png")) {
-							int var7 = parseLeadingSequence(var6);
-							boolean var8 = var6.indexOf("_night") >= 0;
-							boolean var9 = var6.indexOf("_final") >= 0;
-							String var10;
-							if(var9) {
-								var10 = var8 ? "Final (Night)" : "Final (Day)";
-							} else if(var7 <= 1 && !var8) {
-								var10 = "World Created";
-							} else {
-								int var11 = var7 > 1 ? var7 - 1 : 1;
-								var10 = "Sleep #" + var11 + (var8 ? " (Night)" : " (Day)");
-							}
-
-							SlideFrame var12 = new SlideFrame(var7 > 0 ? var7 : 1, var8, var5, var10);
-							if(var8) {
-								var2.add(var12);
-							} else {
-								var1.add(var12);
-							}
-						}
-					}
-				}
-			}
-
-			Comparator var13 = new Comparator() {
-				public int compare(Object var1, Object var2) {
-					SlideFrame var3 = (SlideFrame)var1;
-					SlideFrame var4 = (SlideFrame)var2;
-					if(var3.sequence != var4.sequence) {
-						return var3.sequence < var4.sequence ? -1 : 1;
-					} else {
-						return var3.file.getName().compareToIgnoreCase(var4.file.getName());
-					}
-				}
-			};
-			Collections.sort(var1, var13);
-			Collections.sort(var2, var13);
-		}
-	}
-
-	private static int parseLeadingSequence(String var0) {
-		int var1 = 0;
-
-		int var2;
-		for(var2 = 0; var2 < var0.length(); ++var2) {
-			char var3 = var0.charAt(var2);
-			if(var3 < '0' || var3 > '9') {
-				break;
-			}
-
-			var1 = var1 * 10 + (var3 - '0');
-		}
-
-		return var2 > 0 ? var1 : 0;
-	}
-
-	private static String pad4(int var0) {
-		if(var0 < 10) {
-			return "000" + var0;
-		} else if(var0 < 100) {
-			return "00" + var0;
-		} else {
-			return var0 < 1000 ? "0" + var0 : "" + var0;
-		}
-	}
-
-	private static String formatArchiveFolderLabel(File var0) {
+	private static String formatFolderLabel(File var0) {
 		if(var0 == null) {
 			return "";
 		} else {
 			String var1 = var0.getName();
-			if(var1.startsWith("island_") && var1.length() >= 23) {
-				String var2 = var1.substring(7, 17);
-				String var3 = var1.substring(18, 23).replace('-', ':');
-				return var2 + " " + var3;
+			int var2 = var1.indexOf(95);
+			if(var2 >= 0 && var1.length() >= var2 + 17) {
+				String var3 = var1.substring(var2 + 1, var2 + 11);
+				String var4 = var1.substring(var2 + 12, var2 + 17).replace('-', ':');
+				return var3 + " " + var4;
 			} else {
 				return (new SimpleDateFormat("yyyy-MM-dd HH:mm")).format(new Date(var0.lastModified()));
 			}
@@ -500,13 +671,13 @@ public final class InbedevSaveManager {
 			}
 		}
 
-		// Keep strictly one active world while preserving current-island/, archive/, and legacy previous-worlds/
+		// Keep strictly one active waking world while preserving dreams/ and legacy archive/ + previous-worlds/
 		File[] var7 = var3.listFiles();
 		if(var7 != null) {
 			for(int var8 = 0; var8 < var7.length; ++var8) {
 				File var9 = var7[var8];
 				String var10 = var9.getName();
-				if(!var9.equals(var4) && !var10.equals(SCREENSHOT_FILE_NAME) && !var10.equals(CURRENT_ISLAND_DIR_NAME) && !var10.equals(ARCHIVE_DIR_NAME) && !var10.equals(HISTORY_DIR_NAME)) {
+				if(!var9.equals(var4) && !var10.equals(SCREENSHOT_FILE_NAME) && !var10.equals(DREAMS_DIR_NAME) && !var10.equals(LEGACY_ARCHIVE_DIR_NAME) && !var10.equals(HISTORY_DIR_NAME)) {
 					deleteRecursive(var9);
 				}
 			}

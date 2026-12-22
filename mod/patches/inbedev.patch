@@ -64,11 +64,11 @@
 -		if(this.mc.session == null) {
 -			((GuiButton)this.controlList.get(1)).enabled = false;
 +		this.hasSave = InbedevSaveManager.hasWorldSave(this.mc.mcDataDir);
-+		List var1 = InbedevSaveManager.listArchiveIslands(this.mc.mcDataDir);
++		List var1 = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir);
 +		this.archiveCount = var1.size();
 +		this.reloadBackgroundTexture();
 +		this.controlList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 48, "Continue"));
-+		GuiButton var2 = new GuiButton(2, this.width / 2 - 100, this.height / 4 + 84, this.archiveCount > 0 ? "Archive (" + this.archiveCount + ")" : "Archive (Empty)");
++		GuiButton var2 = new GuiButton(2, this.width / 2 - 100, this.height / 4 + 84, this.archiveCount > 0 ? "Day Dreams (" + this.archiveCount + ")" : "Day Dreams (Empty)");
 +		var2.enabled = this.archiveCount > 0;
 +		this.controlList.add(var2);
 +		this.controlList.add(new GuiButton(0, this.width / 2 - 100, this.height / 4 + 108, "Options..."));
@@ -143,7 +143,7 @@
 +		drawCenteredString(this.fontRenderer, var5, this.width / 2, this.height / 4 + 72, 14737632);
  		String var16 = "Copyright Mojang Specifications. Do not distribute.";
  		drawString(this.fontRenderer, var16, this.width - this.fontRenderer.getStringWidth(var16) - 2, this.height - 10, 16777215);
-+		drawString(this.fontRenderer, "Minecraft Inbedev v1.0.1 (in-20100223)", 2, 2, 16777215);
++		drawString(this.fontRenderer, "Minecraft Inbedev v1.0.2 (in-20100223)", 2, 2, 16777215);
  		long var7 = Runtime.getRuntime().maxMemory();
  		long var9 = Runtime.getRuntime().totalMemory();
  		long var11 = Runtime.getRuntime().freeMemory();
@@ -159,7 +159,7 @@
  }
 --- a/net/minecraft/client/Minecraft.java
 +++ b/net/minecraft/client/Minecraft.java
-@@ -4,6 +4,8 @@
+@@ -4,11 +4,16 @@
  import java.awt.Component;
  import java.io.BufferedReader;
  import java.io.File;
@@ -168,7 +168,15 @@
  import java.io.InputStreamReader;
  import java.net.URL;
  import java.nio.ByteBuffer;
-@@ -19,6 +21,7 @@
+ import java.nio.ByteOrder;
+ import java.nio.IntBuffer;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Random;
+ import javax.swing.JOptionPane;
+ import net.minecraft.client.controller.PlayerController;
+ import net.minecraft.client.controller.PlayerControllerCreative;
+@@ -19,6 +24,7 @@
  import net.minecraft.client.gui.GuiGameOver;
  import net.minecraft.client.gui.GuiIngame;
  import net.minecraft.client.gui.GuiIngameMenu;
@@ -176,26 +184,40 @@
  import net.minecraft.client.gui.GuiScreen;
  import net.minecraft.client.gui.ScaledResolution;
  import net.minecraft.client.gui.container.GuiInventory;
-@@ -44,6 +47,7 @@
+@@ -42,8 +48,10 @@
+ import net.minecraft.game.item.ItemStack;
+ import net.minecraft.game.level.World;
  import net.minecraft.game.level.block.Block;
++import net.minecraft.game.level.block.BlockBed;
  import net.minecraft.game.level.generator.LevelGenerator;
  import net.minecraft.game.physics.MovingObjectPosition;
 +import util.IProgressUpdate;
  import org.lwjgl.BufferUtils;
  import org.lwjgl.LWJGLException;
  import org.lwjgl.Sys;
-@@ -101,6 +105,10 @@
+@@ -101,6 +109,9 @@
  	public boolean inventoryScreen;
  	private int prevFrameTime;
  	public boolean inGameHasFocus;
-+	public boolean visitingArchive = false;
-+	public int visitingArchiveIslandIndex = 0;
-+	public File visitingArchiveSaveFile = null;
-+	private int pendingSleepSlideSeq = -1;
++	private List dreamStack = new ArrayList();
++	private Random dreamRand = new Random();
++	private boolean handlingInstantDeath = false;
  
  	public Minecraft(Canvas var1, MinecraftApplet var2, int var3, int var4, boolean var5) {
  		new ModelBiped(0.0F);
-@@ -188,7 +196,7 @@
+@@ -137,8 +148,9 @@
+ 
+ 			if(var1 == null && this.theWorld == null) {
+ 				var1 = new GuiMainMenu();
+-			} else if(var1 == null && this.thePlayer.health <= 0) {
+-				var1 = new GuiGameOver();
++			} else if(var1 == null && this.thePlayer != null && this.thePlayer.health <= 0 && !this.handlingInstantDeath) {
++				this.handleInstantDeath();
++				return;
+ 			}
+ 
+ 			this.currentScreen = (GuiScreen)var1;
+@@ -188,7 +200,7 @@
  				Display.setDisplayMode(new DisplayMode(this.displayWidth, this.displayHeight));
  			}
  
@@ -204,7 +226,7 @@
  
  			IntBuffer var24;
  			try {
-@@ -245,27 +253,32 @@
+@@ -245,27 +257,32 @@
  			this.glCapabilities = new OpenGlCapsChecker();
  			String var3 = "minecraft";
  			String var26 = System.getProperty("user.home", ".");
@@ -256,21 +278,61 @@
  			}
  
  			if(!var27.exists() && !var27.mkdirs()) {
-@@ -641,6 +654,10 @@
- 										var2 = Block.stone.blockID;
- 									}
+@@ -582,8 +599,9 @@
+ 			this.renderEngine.updateDynamicTextures();
+ 		}
  
-+									if(var2 == Block.bed.blockID) {
-+										var2 = Item.bed.shiftedIndex;
+-		if(this.currentScreen == null && this.thePlayer != null && this.thePlayer.health <= 0) {
+-			this.displayGuiScreen((GuiScreen)null);
++		if(this.theWorld != null && this.thePlayer != null && this.thePlayer.health <= 0 && !(this.currentScreen instanceof GuiErrorScreen)) {
++			this.handleInstantDeath();
++			return;
+ 		}
+ 
+ 		if(this.currentScreen == null || this.currentScreen.allowUserInput) {
+@@ -639,6 +657,10 @@
+ 
+ 									if(var2 == Block.bedrock.blockID) {
+ 										var2 = Block.stone.blockID;
 +									}
 +
++									if(var2 == Block.bed.blockID) {
++										var2 = Item.bed.shiftedIndex;
+ 									}
+ 
  									this.thePlayer.inventory.getFirstEmptyStack(var2);
- 								}
- 							}
-@@ -797,29 +814,238 @@
+@@ -780,6 +802,10 @@
+ 
+ 			if(!this.isGamePaused) {
+ 				this.theWorld.updateEntities();
++				if(this.thePlayer != null && this.thePlayer.health <= 0) {
++					this.handleInstantDeath();
++					return;
++				}
+ 			}
+ 
+ 			if(!this.isGamePaused) {
+@@ -797,29 +823,359 @@
  
  	}
  
++	public final boolean isInDream() {
++		return !this.dreamStack.isEmpty();
++	}
++
++	public final int getDreamDepth() {
++		return this.dreamStack.size();
++	}
++
++	public final String getCurrentDreamLabel() {
++		if(this.dreamStack.isEmpty()) {
++			return "";
++		} else {
++			InbedevSaveManager.DreamLayer var1 = (InbedevSaveManager.DreamLayer)this.dreamStack.get(this.dreamStack.size() - 1);
++			return InbedevSaveManager.getCategoryLabel(var1.category);
++		}
++	}
++
 +	public final void generateDefaultLevel() {
 +		this.generateLevel(1, 0, 1, 0, "Inbedev World");
 +	}
@@ -280,11 +342,7 @@
 +	}
 +
 +	public final void generateLevel(int var1, int var2, int var3, int var4, String var5Name) {
-+		this.visitingArchive = false;
-+		this.visitingArchiveSaveFile = null;
-+		this.pendingSleepSlideSeq = -1;
-+		this.archivePreviousWorldBeforeOverwrite();
-+		InbedevSaveManager.clearCurrentIslandSlides(this.mcDataDir);
++		this.dreamStack.clear();
  		this.setLevel((World)null);
  		System.gc();
  		String var5 = this.session != null ? this.session.username : "anonymous";
@@ -305,125 +363,288 @@
  		var1 = 128 << var1;
  		var3 = var1;
  		short var8 = 64;
--		if(var2 == 1) {
++
++		World var7 = var6.generate(var5, var1, var3, var8);
++		var7.name = var5Name != null && var5Name.trim().length() > 0 ? var5Name.trim() : "Inbedev World";
++		var7.saveFolderName = InbedevSaveManager.SAVES_DIR_NAME;
++		this.setLevel(var7);
++		this.saveCurrentWorld(true, "World created and saved!");
++	}
++
++	public final void saveCurrentWorldOnWakeUp() {
++		if(!this.isInDream()) {
++			this.saveCurrentWorld(true, (String)null);
++			// Sleeping in the waking world always descends into Dream Layer 1
++			this.enterNewDreamLayer();
++		}
++
++	}
++
++	public final void handleSleepInDream() {
++		if(this.isInDream()) {
++			InbedevSaveManager.DreamLayer var1 = (InbedevSaveManager.DreamLayer)this.dreamStack.get(this.dreamStack.size() - 1);
++			// Sleeping in a dream saves progress in this dream and descends one layer deeper
++			if(this.theWorld != null && this.mcDataDir != null) {
++				File var2 = var1.folder != null ? var1.folder : InbedevSaveManager.createNextDreamDir(this.mcDataDir, var1.category);
++				File var3 = new File(var2, InbedevSaveManager.DREAM_SAVE_FILE_NAME);
++				File var4 = new File(var2, InbedevSaveManager.DREAM_MAP_FILE_NAME);
++				if(InbedevSaveManager.CATEGORY_NORMAL.equals(var1.category)) {
++					this.theWorld.setTimeToMorning();
++				}
++
++				try {
++					InbedevSaveManager.saveWorldToFile(this.theWorld, var3, new PlayerLoader(this, (IProgressUpdate)null));
++					InbedevSaveManager.writeDreamMeta(var2, var1.category, var1.score, var1.origin, var1.worldDesc);
++				} catch (IOException var6) {
++					var6.printStackTrace();
++				}
++
++				if(this.entityRenderer != null) {
++					this.entityRenderer.captureIsometricScreenshot(var4, true);
++				}
++
++				this.dreamStack.set(this.dreamStack.size() - 1, new InbedevSaveManager.DreamLayer(var2, var3, var1.category, var1.origin, var1.score, var1.worldDesc));
++			}
++
++			this.enterNewDreamLayer();
++		}
++
++	}
++
++	public final void driftSidewaysInDream() {
++		if(this.isInDream()) {
++			this.dreamStack.remove(this.dreamStack.size() - 1);
++			this.enterNewDreamLayer();
++		}
++
++	}
++
++	public final void wakeUpOneDreamLayer() {
++		if(this.isInDream()) {
++			this.dreamStack.remove(this.dreamStack.size() - 1);
++			if(this.dreamStack.isEmpty()) {
++				if(this.loadCurrentWorld()) {
++					this.displayGuiScreen((GuiScreen)null);
++					this.setIngameFocus();
++					if(this.ingameGUI != null) {
++						this.ingameGUI.addChatMessage("You wake up back in the real world.");
++					}
++				}
++			} else {
++				int var1 = this.getDreamDepth();
++				InbedevSaveManager.DreamLayer var2 = (InbedevSaveManager.DreamLayer)this.dreamStack.get(var1 - 1);
++				if(this.loadWorldFileRaw(var2.saveFile)) {
++					this.displayGuiScreen((GuiScreen)null);
++					this.setIngameFocus();
++					if(this.ingameGUI != null) {
++						this.ingameGUI.addChatMessage("You wake up into Dream Layer " + var1 + " (" + this.getCurrentDreamLabel() + ").");
++					}
++				} else {
++					this.dreamStack.clear();
++					if(this.loadCurrentWorld()) {
++						this.displayGuiScreen((GuiScreen)null);
++						this.setIngameFocus();
++						if(this.ingameGUI != null) {
++							this.ingameGUI.addChatMessage("You wake up back in the real world.");
++						}
++					}
++				}
++			}
++		}
++
++	}
++
++	public final void handleInstantDeath() {
++		if(!this.handlingInstantDeath && this.theWorld != null && this.thePlayer != null) {
++			this.handlingInstantDeath = true;
++
++			try {
++				if(this.isInDream()) {
++					// Horizontal X/Z world border drifts sideways on the same layer; normal death or bottom void kicks UP one layer
++					if(this.thePlayer.diedAtHorizontalBorder) {
++						this.driftSidewaysInDream();
++					} else {
++						this.wakeUpOneDreamLayer();
++					}
++				} else if(InbedevSaveManager.hasWorldSave(this.mcDataDir) && this.loadCurrentWorld()) {
++					this.displayGuiScreen((GuiScreen)null);
++					this.setIngameFocus();
++					if(this.ingameGUI != null) {
++						this.ingameGUI.addChatMessage("You died - returned to your last save.");
++					}
++				} else {
++					this.thePlayer.isDead = false;
++					this.thePlayer.preparePlayerToSpawn();
++					this.displayGuiScreen((GuiScreen)null);
++					this.setIngameFocus();
++				}
++			} finally {
++				this.handlingInstantDeath = false;
++			}
++		}
++
++	}
++
++	private void enterNewDreamLayer() {
++		// 1. Roll category first: 50% Normal, 25% Sweet Dream, 25% Nightmare
++		String var1 = InbedevSaveManager.rollDreamCategory(this.dreamRand);
++		String var2 = InbedevSaveManager.getCategoryLabel(var1);
++		int var10 = this.getDreamDepth() + 1;
++		// 2. Filter saved dreams of that category and pick weighted by score (brand-new weight = sum(scores) + 1)
++		List var3 = InbedevSaveManager.listDreamableEntriesByCategory(this.mcDataDir, var1);
++		InbedevSaveManager.DreamEntry var4 = InbedevSaveManager.pickWeightedDreamOrNew(var3, this.dreamRand);
++		if(var4 != null && this.loadWorldFileRaw(var4.saveFile)) {
++			int var5 = InbedevSaveManager.incrementDreamScore(var4);
++			this.dreamStack.add(new InbedevSaveManager.DreamLayer(var4.folder, var4.saveFile, var4.category, var4.origin, var5, var4.worldDesc));
++			this.displayGuiScreen((GuiScreen)null);
++			this.setIngameFocus();
++			if(this.ingameGUI != null) {
++				int var6 = this.getDreamDepth();
++				if(var6 > 1) {
++					this.ingameGUI.addChatMessage("You descend into a familiar " + var2.toLowerCase() + "... (Layer " + var6 + ", dreamt " + var5 + "x)");
++				} else {
++					this.ingameGUI.addChatMessage("You drift into a familiar " + var2.toLowerCase() + "... (Layer 1, dreamt " + var5 + "x)");
++				}
++			}
++
++		} else {
++			int[] var7 = InbedevSaveManager.rollDreamWorldParams(var1, var10, this.dreamRand);
++			String var11 = InbedevSaveManager.formatDreamWorldDesc(var7[0], var7[1], var7[2], var7[3]);
++			World var8 = this.generateDreamWorld(var7[0], var7[1], var7[2], var7[3], var2);
++			this.setLevel(var8);
++			// Immediately save the brand-new dream's initial .mclevel + Day Dream screenshot so no dream is ever lost
++			File var12 = null;
++			File var13 = null;
++			if(this.mcDataDir != null) {
++				var12 = InbedevSaveManager.createNextDreamDir(this.mcDataDir, var1);
++				var13 = new File(var12, InbedevSaveManager.DREAM_SAVE_FILE_NAME);
++				File var14 = new File(var12, InbedevSaveManager.DREAM_MAP_FILE_NAME);
++
++				try {
++					InbedevSaveManager.saveWorldToFile(this.theWorld, var13, new PlayerLoader(this, (IProgressUpdate)null));
++					InbedevSaveManager.writeDreamMeta(var12, var1, 1, InbedevSaveManager.ORIGIN_DREAM, var11);
++				} catch (IOException var15) {
++					var15.printStackTrace();
++				}
++
++				if(this.entityRenderer != null) {
++					this.entityRenderer.captureIsometricScreenshot(var14, true);
++				}
++			}
++
++			this.dreamStack.add(new InbedevSaveManager.DreamLayer(var12, var13, var1, InbedevSaveManager.ORIGIN_DREAM, 1, var11));
++			this.displayGuiScreen((GuiScreen)null);
++			this.setIngameFocus();
++			if(this.ingameGUI != null) {
++				int var9 = this.getDreamDepth();
++				if(var9 > 1) {
++					this.ingameGUI.addChatMessage("You descend into a " + var2.toLowerCase() + " (" + var11 + ")... (Layer " + var9 + ")");
++				} else if(InbedevSaveManager.CATEGORY_NIGHTMARE.equals(var1)) {
++					this.ingameGUI.addChatMessage("You fall into a nightmare (" + var11 + ")... (Layer 1)");
++				} else if(InbedevSaveManager.CATEGORY_SWEET.equals(var1)) {
++					this.ingameGUI.addChatMessage("You drift into a sweet dream (" + var11 + ")... (Layer 1)");
++				} else {
++					this.ingameGUI.addChatMessage("You drift into a dream (" + var11 + ")... (Layer 1)");
++				}
++			}
++
++		}
++	}
++
++	private World generateDreamWorld(int var1, int var2, int var3, int var4, String var5) {
++		this.setLevel((World)null);
++		System.gc();
++		String var6 = this.session != null ? this.session.username : "anonymous";
++		LevelGenerator var7 = new LevelGenerator(this.loadingScreen);
++		var7.islandGen = var1 == 1;
++		var7.floatingGen = var1 == 2;
++		var7.flatGen = var1 == 3;
++		var7.levelType = var4;
++		int var8 = 128 << var3;
++		int var9 = var8;
++		short var10 = 64;
+ 		if(var2 == 1) {
 -			var1 /= 2;
 -			var3 <<= 1;
--		} else if(var2 == 2) {
++			var8 /= 2;
++			var9 <<= 1;
+ 		} else if(var2 == 2) {
 -			var1 /= 2;
 -			var3 = var1;
 -			var8 = 256;
 -		}
- 
- 		World var7 = var6.generate(var5, var1, var3, var8);
-+		var7.name = var5Name != null && var5Name.trim().length() > 0 ? var5Name.trim() : "Inbedev World";
-+		var7.saveFolderName = InbedevSaveManager.SAVES_DIR_NAME;
- 		this.setLevel(var7);
-+		this.saveCurrentWorld(true, "World created and saved!", 1);
-+	}
-+
-+	public final void captureNightSleepScreenshot() {
-+		if(!this.visitingArchive && this.theWorld != null && this.mcDataDir != null && this.entityRenderer != null) {
-+			File var1 = InbedevSaveManager.getCurrentIslandDir(this.mcDataDir);
-+			int var2 = InbedevSaveManager.getNextSlideSequence(var1);
-+			this.pendingSleepSlideSeq = var2;
-+			this.theWorld.setTimeToNightForScreenshot();
-+			File var3 = InbedevSaveManager.getSlideFile(var1, var2, true, false);
-+			this.entityRenderer.captureIsometricScreenshot(var3, true);
+-
+-		World var7 = var6.generate(var5, var1, var3, var8);
+-		this.setLevel(var7);
++			var8 /= 2;
++			var9 = var8;
++			var10 = 256;
 +		}
 +
-+	}
-+
-+	public final void saveCurrentWorldOnWakeUp() {
-+		if(!this.visitingArchive) {
-+			int var1 = this.pendingSleepSlideSeq;
-+			this.pendingSleepSlideSeq = -1;
-+			if(var1 <= 0 && this.mcDataDir != null) {
-+				var1 = InbedevSaveManager.getNextSlideSequence(InbedevSaveManager.getCurrentIslandDir(this.mcDataDir));
-+			}
-+
-+			this.saveCurrentWorld(true, "Good morning! World saved.", var1);
++		World var11 = var7.generate(var6, var8, var9, var10);
++		var11.name = var5;
++		var11.saveFolderName = InbedevSaveManager.DREAMS_DIR_NAME;
++		// Place a bed inside the starter house so even Nightmare (no grass/sheep) worlds have a bed to sleep & wake up
++		int var12 = var11.xSpawn + 2;
++		int var13 = var11.ySpawn - 1;
++		int var14 = var11.zSpawn + 1;
++		if(var12 > 1 && var12 < var11.width - 2 && var13 > 1 && var13 < var11.height - 2 && var14 > 1 && var14 + 1 < var11.length - 2) {
++			var11.setBlockWithNotify(var12, var13, var14, Block.bed.blockID);
++			var11.setBlockMetadata(var12, var13, var14, 0);
++			var11.setBlockWithNotify(var12, var13, var14 + 1, Block.bed.blockID);
++			var11.setBlockMetadata(var12, var13, var14 + 1, 8);
 +		}
 +
++		return var11;
 +	}
 +
-+	private void archivePreviousWorldBeforeOverwrite() {
-+		if(this.mcDataDir != null && !this.visitingArchive) {
-+			boolean var1 = this.theWorld != null;
-+			boolean var2 = InbedevSaveManager.hasWorldSave(this.mcDataDir);
-+			if(var1 || var2) {
-+				File var3 = InbedevSaveManager.createNextArchiveIslandDir(this.mcDataDir);
++	private boolean loadWorldFileRaw(File var1) {
++		if(var1 != null && var1.exists() && var1.isFile() && var1.length() > 0L) {
++			try {
++				FileInputStream var2 = new FileInputStream(var1);
 +
++				World var3;
 +				try {
-+					InbedevSaveManager.moveCurrentIslandSlidesToArchive(this.mcDataDir, var3);
-+				} catch (IOException var7) {
-+					var7.printStackTrace();
++					var3 = (new PlayerLoader(this, this.loadingScreen)).load(var2);
++				} finally {
++					var2.close();
 +				}
 +
-+				File var4 = new File(var3, InbedevSaveManager.ARCHIVE_SAVE_FILE_NAME);
-+				if(var1) {
-+					// Reset player cleanly to spawn with full health so visiting the archived .mclevel starts alive and safe
-+					if(this.thePlayer != null) {
-+						this.thePlayer.isDead = false;
++				this.setLevel(var3);
++				if(this.thePlayer != null) {
++					if(this.thePlayer.health <= 0) {
 +						this.thePlayer.preparePlayerToSpawn();
-+						this.thePlayer.prevHealth = 20;
-+						this.thePlayer.hurtTime = 0;
-+						this.thePlayer.fire = 0;
-+						this.thePlayer.air = 300;
-+						this.thePlayer.motionX = this.thePlayer.motionY = this.thePlayer.motionZ = 0.0F;
-+						if(this.theWorld.findSubclassOf(EntityPlayerSP.class) == null) {
-+							this.theWorld.spawnEntityInWorld(this.thePlayer);
-+						}
-+
-+						this.theWorld.playerEntity = this.thePlayer;
 +					}
 +
-+					try {
-+						InbedevSaveManager.saveWorldToFile(this.theWorld, var4, new PlayerLoader(this, (IProgressUpdate)null));
-+					} catch (IOException var6) {
-+						var6.printStackTrace();
-+					}
-+
-+					if(this.entityRenderer != null) {
-+						int var5 = InbedevSaveManager.getNextSlideSequence(var3);
-+						this.theWorld.setTimeToNightForScreenshot();
-+						this.entityRenderer.captureIsometricScreenshot(InbedevSaveManager.getSlideFile(var3, var5, true, true), true);
-+						this.theWorld.setTimeToMorning();
-+						this.entityRenderer.captureIsometricScreenshot(InbedevSaveManager.getSlideFile(var3, var5, false, true), true);
-+					}
-+				} else if(var2) {
-+					try {
-+						InbedevSaveManager.copyFile(InbedevSaveManager.getSaveFile(this.mcDataDir), var4);
-+					} catch (IOException var8) {
-+						var8.printStackTrace();
-+					}
++					this.thePlayer.diedAtWorldBorder = false;
++					this.thePlayer.diedAtHorizontalBorder = false;
++					this.thePlayer.dreamEdgeTicks = 0;
 +				}
-+			}
-+		}
 +
++				return true;
++			} catch (IOException var8) {
++				var8.printStackTrace();
++				return false;
++			}
++		} else {
++			return false;
++		}
 +	}
 +
 +	public final void saveCurrentWorld(boolean var1, String var2) {
-+		int var3 = this.mcDataDir != null ? InbedevSaveManager.getNextSlideSequence(InbedevSaveManager.getCurrentIslandDir(this.mcDataDir)) : 1;
-+		this.saveCurrentWorld(var1, var2, var3);
-+	}
-+
-+	public final void saveCurrentWorld(boolean var1, String var2, int var3) {
-+		if(!this.visitingArchive && this.theWorld != null && this.mcDataDir != null) {
++		if(!this.isInDream() && this.theWorld != null && this.mcDataDir != null) {
 +			try {
++				this.theWorld.setTimeToMorning();
 +				InbedevSaveManager.saveSingleWorld(this.mcDataDir, this.theWorld, new PlayerLoader(this, (IProgressUpdate)null));
 +				if(this.entityRenderer != null) {
-+					File var4 = InbedevSaveManager.getCurrentIslandDir(this.mcDataDir);
-+					File var5 = InbedevSaveManager.getSlideFile(var4, var3 > 0 ? var3 : 1, false, false);
-+					if(this.entityRenderer.captureIsometricScreenshot(var5, var1)) {
-+						InbedevSaveManager.copyScreenshotToMainMenuBackground(var5, this.mcDataDir);
-+					}
++					this.entityRenderer.captureIsometricScreenshot(InbedevSaveManager.getScreenshotFile(this.mcDataDir), var1);
 +				}
 +
 +				if(var2 != null && this.ingameGUI != null) {
 +					this.ingameGUI.addChatMessage(var2);
 +				}
-+			} catch (IOException var6) {
-+				var6.printStackTrace();
++			} catch (IOException var4) {
++				var4.printStackTrace();
 +				if(this.ingameGUI != null) {
 +					this.ingameGUI.addChatMessage("Failed to save world!");
 +				}
@@ -433,9 +654,7 @@
 +	}
 +
 +	public final boolean loadCurrentWorld() {
-+		this.visitingArchive = false;
-+		this.visitingArchiveSaveFile = null;
-+		this.pendingSleepSlideSeq = -1;
++		this.dreamStack.clear();
 +		if(this.mcDataDir == null || !InbedevSaveManager.hasWorldSave(this.mcDataDir)) {
 +			return false;
 +		} else {
@@ -463,62 +682,10 @@
 +				return false;
 +			}
 +		}
-+	}
-+
-+	public final boolean enterArchivedWorld(File var1, int var2) {
-+		if(var1 != null && var1.exists() && var1.isFile() && var1.length() > 0L) {
-+			try {
-+				FileInputStream var3 = new FileInputStream(var1);
-+
-+				World var4;
-+				try {
-+					var4 = (new PlayerLoader(this, this.loadingScreen)).load(var3);
-+				} finally {
-+					var3.close();
-+				}
-+
-+				this.visitingArchive = true;
-+				this.visitingArchiveIslandIndex = var2;
-+				this.visitingArchiveSaveFile = var1;
-+				this.pendingSleepSlideSeq = -1;
-+				this.setLevel(var4);
-+				if(this.thePlayer != null) {
-+					if(this.thePlayer.health <= 0) {
-+						this.thePlayer.preparePlayerToSpawn();
-+					}
-+
-+					this.thePlayer.diedAtWorldBorder = false;
-+				}
-+
-+				this.displayGuiScreen((GuiScreen)null);
-+				this.setIngameFocus();
-+				if(this.ingameGUI != null) {
-+					this.ingameGUI.addChatMessage("Visiting archived island (read-only - nothing saves).");
-+				}
-+
-+				return true;
-+			} catch (IOException var9) {
-+				var9.printStackTrace();
-+				this.visitingArchive = false;
-+				this.visitingArchiveSaveFile = null;
-+				return false;
-+			}
-+		} else {
-+			return false;
-+		}
-+	}
-+
-+	public final void exitArchivedWorldToArchive() {
-+		int var1 = this.visitingArchiveIslandIndex;
-+		this.visitingArchive = false;
-+		this.visitingArchiveSaveFile = null;
-+		this.pendingSleepSlideSeq = -1;
-+		this.setLevel((World)null);
-+		this.displayGuiScreen(new GuiPastWorlds(new GuiMainMenu(), var1));
  	}
  
  	public final void setLevel(World var1) {
-@@ -827,15 +1053,7 @@
+@@ -827,15 +1183,7 @@
  			this.theWorld.setLevel();
  		}
  
@@ -585,7 +752,7 @@
  	}
 --- a/net/minecraft/client/gui/GuiGameOver.java
 +++ b/net/minecraft/client/gui/GuiGameOver.java
-@@ -1,15 +1,28 @@
+@@ -1,15 +1,23 @@
  package net.minecraft.client.gui;
  
 +import net.minecraft.client.InbedevSaveManager;
@@ -594,7 +761,7 @@
  
  public final class GuiGameOver extends GuiScreen {
 +	private boolean leftWorld = false;
-+	private boolean visitingArchive = false;
++	private boolean inDream = false;
 +
  	public final void initGui() {
  		this.controlList.clear();
@@ -602,15 +769,10 @@
 -		this.controlList.add(new GuiButton(2, this.width / 2 - 100, this.height / 4 + 96, "Load level.."));
 -		if(this.mc.session == null) {
 -			((GuiButton)this.controlList.get(1)).enabled = false;
-+		this.visitingArchive = this.mc != null && this.mc.visitingArchive;
++		this.inDream = this.mc != null && this.mc.isInDream();
 +		this.leftWorld = this.mc.thePlayer != null && this.mc.thePlayer.diedAtWorldBorder;
-+		if(this.visitingArchive) {
-+			this.controlList.add(new GuiButton(5, this.width / 2 - 100, this.height / 4 + 72, "Return to Archive"));
-+			GuiButton var2 = new GuiButton(6, this.width / 2 - 100, this.height / 4 + 96, "Restart Visit");
-+			var2.enabled = this.mc.visitingArchiveSaveFile != null && this.mc.visitingArchiveSaveFile.exists();
-+			this.controlList.add(var2);
-+		} else if(this.leftWorld) {
-+			this.controlList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 84, "Generate new world"));
++		if(this.inDream) {
++			this.controlList.add(new GuiButton(7, this.width / 2 - 100, this.height / 4 + 84, "Drift into another dream"));
 +		} else {
 +			GuiButton var1 = new GuiButton(3, this.width / 2 - 100, this.height / 4 + 84, "Respawn");
 +			var1.enabled = InbedevSaveManager.hasWorldSave(this.mc.mcDataDir);
@@ -618,32 +780,26 @@
  		}
  
  	}
-@@ -18,30 +31,48 @@
+@@ -18,30 +26,45 @@
  	}
  
  	protected final void actionPerformed(GuiButton var1) {
 -		if(var1.id == 0) {
 -			this.mc.displayGuiScreen(new GuiOptions(this, this.mc.options));
-+		if(this.visitingArchive) {
-+			if(var1.id == 5) {
-+				this.mc.exitArchivedWorldToArchive();
-+			} else if(var1.id == 6 && this.mc.visitingArchiveSaveFile != null) {
-+				this.mc.enterArchivedWorld(this.mc.visitingArchiveSaveFile, this.mc.visitingArchiveIslandIndex);
-+			}
-+
-+		} else {
-+			if(var1.id == 1 && this.leftWorld) {
-+				this.mc.generateDefaultLevel();
-+				this.mc.displayGuiScreen((GuiScreen)null);
-+			}
-+
-+			if(var1.id == 3 && !this.leftWorld && InbedevSaveManager.hasWorldSave(this.mc.mcDataDir)) {
-+				if(this.mc.loadCurrentWorld()) {
-+					this.mc.displayGuiScreen((GuiScreen)null);
-+					this.mc.setIngameFocus();
++		if(this.inDream) {
++			if(var1.id == 7) {
++				if(this.leftWorld) {
++					this.mc.driftSidewaysInDream();
++				} else {
++					this.mc.wakeUpOneDreamLayer();
 +				}
 +			}
 +
++		} else if(var1.id == 3 && InbedevSaveManager.hasWorldSave(this.mc.mcDataDir)) {
++			if(this.mc.loadCurrentWorld()) {
++				this.mc.displayGuiScreen((GuiScreen)null);
++				this.mc.setIngameFocus();
++			}
  		}
 -
 -		if(var1.id == 1) {
@@ -661,23 +817,26 @@
  		GL11.glPushMatrix();
  		GL11.glScalef(2.0F, 2.0F, 2.0F);
 -		drawCenteredString(this.fontRenderer, "Game over!", this.width / 2 / 2, 30, 16777215);
-+		String var5 = this.visitingArchive ? "Visit ended" : (this.leftWorld ? "Left the world" : "Game over!");
++		String var5;
++		if(this.inDream) {
++			var5 = this.leftWorld ? "Left the dream" : "Dream collapsed";
++		} else {
++			var5 = "Game over!";
++		}
++
 +		drawCenteredString(this.fontRenderer, var5, this.width / 2 / 2, 30, 16777215);
  		GL11.glPopMatrix();
 -		FontRenderer var10000 = this.fontRenderer;
 -		StringBuilder var10001 = (new StringBuilder()).append("Score: &e");
 -		EntityPlayerSP var4 = this.mc.thePlayer;
 -		drawCenteredString(var10000, var10001.append(var4.getScore).toString(), this.width / 2, 100, 16777215);
-+		if(this.visitingArchive) {
-+			drawCenteredString(this.fontRenderer, "Read-only archive visit - nothing was changed.", this.width / 2, 92, 16777045);
++		if(this.inDream) {
++			drawCenteredString(this.fontRenderer, "Dream Layer " + this.mc.getDreamDepth() + " - The dream shifts into another world...", this.width / 2, 92, 11184895);
 +		} else {
 +			FontRenderer var10000 = this.fontRenderer;
 +			StringBuilder var10001 = (new StringBuilder()).append("Score: &e");
 +			EntityPlayerSP var4 = this.mc.thePlayer;
 +			drawCenteredString(var10000, var10001.append(var4.getScore).toString(), this.width / 2, 92, 16777215);
-+			if(this.leftWorld) {
-+				drawCenteredString(this.fontRenderer, "Your island will be saved to the Archive.", this.width / 2, 108, 14737632);
-+			}
 +		}
 +
  		super.drawScreen(var1, var2, var3);
@@ -685,18 +844,37 @@
  
 --- a/net/minecraft/client/gui/GuiIngame.java
 +++ b/net/minecraft/client/gui/GuiIngame.java
-@@ -150,8 +150,9 @@
+@@ -29,6 +29,18 @@
+ 		int var19 = var2.getScaledHeight();
+ 		FontRenderer var4 = this.mc.fontRenderer;
+ 		this.mc.entityRenderer.setupOverlayRendering();
++		if(this.mc.thePlayer != null && this.mc.isInDream() && this.mc.thePlayer.dreamEdgeTicks > 0) {
++			float var31 = (float)this.mc.thePlayer.dreamEdgeTicks / 50.0F;
++			if(var31 > 1.0F) {
++				var31 = 1.0F;
++			}
++
++			int var32 = (int)(var31 * 195.0F);
++			if(var32 > 0) {
++				drawRect(0, 0, var3, var19, var32 << 24 | 10192860);
++			}
++		}
++
+ 		GL11.glBindTexture(GL11.GL_TEXTURE_2D, this.mc.renderEngine.getTexture("/gui/gui.png"));
+ 		GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+ 		GL11.glEnable(GL11.GL_BLEND);
+@@ -150,8 +162,9 @@
  
  		RenderHelper.disableStandardItemLighting();
  		GL11.glDisable(GL11.GL_NORMALIZE);
-+		String var30 = this.mc.visitingArchive ? "Minecraft Inbedev v1.0.1 (Archive Visit)" : "Minecraft Inbedev v1.0.1";
++		String var30 = this.mc.isInDream() ? "Minecraft Inbedev v1.0.2 (Dream Layer " + this.mc.getDreamDepth() + " - " + this.mc.getCurrentDreamLabel() + ")" : "Minecraft Inbedev v1.0.2";
  		if(this.mc.options.showFPS) {
 -			var4.drawStringWithShadow("Minecraft Indev (" + this.mc.debug + ")", 2, 2, 16777215);
 +			var4.drawStringWithShadow(var30 + " (" + this.mc.debug + ")", 2, 2, 16777215);
  			Minecraft var23 = this.mc;
  			var4.drawStringWithShadow(var23.renderGlobal.getDebugInfoRenders(), 2, 12, 16777215);
  			var23 = this.mc;
-@@ -167,13 +168,13 @@
+@@ -167,14 +180,23 @@
  			var18 = "Allocated memory: " + var27 * 100L / var24 + "% (" + var27 / 1024L / 1024L + "MB)";
  			drawString(var4, var18, var3 - var4.getStringWidth(var18) - 2, 12, 14737632);
  		} else {
@@ -708,13 +886,24 @@
 -			if(((ChatLine)this.chatMessageList.get(var12)).updateCounter < 200) {
 -				this.chatMessageList.get(var12);
 -				var4.drawStringWithShadow((String)null, 2, var19 - 8 - var12 * 9 - 20, 16777215);
+-			}
 +			ChatLine var29 = (ChatLine)this.chatMessageList.get(var12);
 +			if(var29.updateCounter < 200 && var29.message != null) {
 +				var4.drawStringWithShadow(var29.message, 2, var19 - 48 - var12 * 10, 16777215);
- 			}
++			}
++		}
++
++		if(this.mc.thePlayer != null && this.mc.isInDream() && this.mc.thePlayer.dreamEdgeTicks > 0) {
++			int var37 = (50 - this.mc.thePlayer.dreamEdgeTicks + 19) / 20;
++			if(var37 < 1) {
++				var37 = 1;
++			}
++
++			drawCenteredString(var4, "Beyond the border... drifting to another dream (" + var37 + ")", var3 / 2, 26, 15718399);
  		}
  
-@@ -187,4 +188,13 @@
+ 	}
+@@ -187,4 +209,13 @@
  		}
  
  	}
@@ -730,7 +919,7 @@
  }
 --- a/net/minecraft/client/gui/GuiIngameMenu.java
 +++ b/net/minecraft/client/gui/GuiIngameMenu.java
-@@ -3,16 +3,20 @@
+@@ -3,16 +3,19 @@
  public final class GuiIngameMenu extends GuiScreen {
  	public final void initGui() {
  		this.controlList.clear();
@@ -743,23 +932,22 @@
 -			((GuiButton)this.controlList.get(2)).enabled = false;
 -			((GuiButton)this.controlList.get(3)).enabled = false;
 +		this.controlList.add(new GuiButton(0, this.width / 2 - 100, this.height / 4 + 24, "Options..."));
-+		if(this.mc != null && this.mc.visitingArchive) {
-+			GuiButton var1 = new GuiButton(2, this.width / 2 - 100, this.height / 4 + 48, "Save level (Read-Only Visit)");
++		if(this.mc != null && this.mc.isInDream()) {
++			GuiButton var1 = new GuiButton(2, this.width / 2 - 100, this.height / 4 + 48, "Sleep: Deeper | Die: Wake");
 +			var1.enabled = false;
 +			this.controlList.add(var1);
-+			this.controlList.add(new GuiButton(5, this.width / 2 - 100, this.height / 4 + 72, "Return to Archive"));
 +		} else {
 +			GuiButton var2 = new GuiButton(2, this.width / 2 - 100, this.height / 4 + 48, "Save level (Sleep in a bed)");
 +			var2.enabled = false;
 +			this.controlList.add(var2);
-+			this.controlList.add(new GuiButton(6, this.width / 2 - 100, this.height / 4 + 72, "Archive"));
++			this.controlList.add(new GuiButton(6, this.width / 2 - 100, this.height / 4 + 72, "Day Dreams"));
  		}
  
 +		this.controlList.add(new GuiButton(4, this.width / 2 - 100, this.height / 4 + 96, "Back to game"));
  	}
  
  	protected final void actionPerformed(GuiButton var1) {
-@@ -20,30 +24,29 @@
+@@ -20,30 +23,26 @@
  			this.mc.displayGuiScreen(new GuiOptions(this, this.mc.options));
  		}
  
@@ -782,11 +970,7 @@
  			this.mc.setIngameFocus();
 +		}
 +
-+		if(var1.id == 5 && this.mc != null && this.mc.visitingArchive) {
-+			this.mc.exitArchivedWorldToArchive();
-+		}
-+
-+		if(var1.id == 6 && this.mc != null && !this.mc.visitingArchive) {
++		if(var1.id == 6 && this.mc != null && !this.mc.isInDream()) {
 +			this.mc.displayGuiScreen(new GuiPastWorlds(this));
  		}
  
@@ -795,8 +979,9 @@
  	public final void drawScreen(int var1, int var2, float var3) {
  		this.drawDefaultBackground();
 -		drawCenteredString(this.fontRenderer, "Game menu", this.width / 2, 40, 16777215);
-+		if(this.mc != null && this.mc.visitingArchive) {
-+			drawCenteredString(this.fontRenderer, "Archive Visit (Read-Only)", this.width / 2, 40, 16777045);
++		if(this.mc != null && this.mc.isInDream()) {
++			String var4 = "Dream Layer " + this.mc.getDreamDepth() + " - " + this.mc.getCurrentDreamLabel();
++			drawCenteredString(this.fontRenderer, var4, this.width / 2, 40, 11184895);
 +		} else {
 +			drawCenteredString(this.fontRenderer, "Game menu", this.width / 2, 40, 16777215);
 +		}
@@ -1066,7 +1251,7 @@
  	}
  
  	public final void onLivingUpdate() {
-@@ -116,4 +124,51 @@
+@@ -116,4 +124,46 @@
  	public final void onItemPickup(Entity var1) {
  		this.mc.effectRenderer.addEffect(new EntityPickupFX(this.mc.theWorld, var1, this, -0.5F));
  	}
@@ -1078,29 +1263,13 @@
 +
 +	}
 +
-+	public final boolean sleepInBedAt(int var1, int var2, int var3) {
-+		if(this.mc != null && this.mc.visitingArchive) {
-+			this.addChatMessage("You cannot sleep while visiting an archived island");
-+			return false;
-+		} else {
-+			return super.sleepInBedAt(var1, var2, var3);
-+		}
++	public final boolean canSleepAnytime() {
++		return this.mc != null && this.mc.isInDream();
 +	}
 +
 +	public final void onSleepGuiOpen() {
 +		if(this.mc != null) {
 +			this.mc.displayGuiScreen(new GuiSleep());
-+		}
-+
-+	}
-+
-+	public final void onBeforeAdvanceToMorning() {
-+		if(this.mc != null && !this.mc.visitingArchive) {
-+			if(this.mc.currentScreen instanceof GuiSleep) {
-+				this.mc.displayGuiScreen((GuiScreen)null);
-+			}
-+
-+			this.mc.captureNightSleepScreenshot();
 +		}
 +
 +	}
@@ -1111,9 +1280,20 @@
 +				this.mc.displayGuiScreen((GuiScreen)null);
 +			}
 +
-+			if(var1 && !this.mc.visitingArchive) {
-+				this.mc.saveCurrentWorldOnWakeUp();
++			if(var1) {
++				if(this.mc.isInDream()) {
++					this.mc.handleSleepInDream();
++				} else {
++					this.mc.saveCurrentWorldOnWakeUp();
++				}
 +			}
++		}
++
++	}
++
++	public final void onDreamSidewaysDrift() {
++		if(this.mc != null && this.mc.isInDream()) {
++			this.mc.driftSidewaysInDream();
 +		}
 +
 +	}
@@ -1701,7 +1881,7 @@
  import util.MathHelper;
  
  public class EntityPlayer extends EntityLiving {
-@@ -24,6 +26,13 @@
+@@ -24,6 +26,15 @@
  	public float prevCameraYaw;
  	public float cameraYaw;
  	private int damageRemainder = 0;
@@ -1712,22 +1892,26 @@
 +	public int bedZ = 0;
 +	public int bedDirection = 0;
 +	public boolean diedAtWorldBorder = false;
++	public boolean diedAtHorizontalBorder = false;
++	public int dreamEdgeTicks = 0;
  
  	public EntityPlayer(World var1) {
  		super(var1);
-@@ -49,6 +58,7 @@
+@@ -49,6 +60,9 @@
  
  		this.health = 20;
  		this.deathTime = 0;
 +		this.diedAtWorldBorder = false;
++		this.diedAtHorizontalBorder = false;
++		this.dreamEdgeTicks = 0;
  	}
  
  	public void onLivingUpdate() {
-@@ -66,6 +76,41 @@
+@@ -66,6 +80,64 @@
  		}
  
  		this.prevCameraYaw = this.cameraYaw;
-+		if(this.health > 0 && this.isAtWorldBorder()) {
++		if(this.health > 0 && this.worldObj != null && this.boundingBox.minY <= 0.0F) {
 +			if(this.sleeping) {
 +				this.wakeUpPlayer(true, false);
 +			}
@@ -1735,6 +1919,8 @@
 +			this.prevHealth = this.health;
 +			this.health = 0;
 +			this.diedAtWorldBorder = true;
++			this.diedAtHorizontalBorder = false;
++			this.dreamEdgeTicks = 0;
 +			this.hurtTime = this.maxHurtTime = 10;
 +			String var8 = this.getDeathSound();
 +			if(var8 != null) {
@@ -1745,6 +1931,25 @@
 +			return;
 +		}
 +
++		if(this.health > 0 && !this.sleeping && this.worldObj != null && this.canSleepAnytime()) {
++			// Inside a dream: spending 2.5s (50 ticks) outside the horizontal border transports sideways to another dream
++			if(this.isOutsideHorizontalBorder()) {
++				++this.dreamEdgeTicks;
++				if(this.dreamEdgeTicks >= 50) {
++					this.dreamEdgeTicks = 0;
++					this.onDreamSidewaysDrift();
++					return;
++				}
++			} else if(this.dreamEdgeTicks > 0) {
++				this.dreamEdgeTicks -= 2;
++				if(this.dreamEdgeTicks < 0) {
++					this.dreamEdgeTicks = 0;
++				}
++			}
++		} else {
++			this.dreamEdgeTicks = 0;
++		}
++
 +		if(this.sleeping) {
 +			this.motionX = this.motionY = this.motionZ = 0.0F;
 +			if(this.worldObj.getBlockId(this.bedX, this.bedY, this.bedZ) != Block.bed.blockID) {
@@ -1753,9 +1958,11 @@
 +			}
 +
 +			++this.sleepTimer;
-+			if(!this.worldObj.isNighttime() || this.sleepTimer >= 100) {
-+				this.onBeforeAdvanceToMorning();
-+				this.worldObj.setTimeToMorning();
++			if((!this.canSleepAnytime() && !this.worldObj.isNighttime()) || this.sleepTimer >= 100) {
++				if(!this.canSleepAnytime()) {
++					this.worldObj.setTimeToMorning();
++				}
++
 +				this.wakeUpPlayer(false, true);
 +			}
 +
@@ -1765,7 +1972,7 @@
  		super.onLivingUpdate();
  		float var1 = MathHelper.sqrt_float(this.motionX * this.motionX + this.motionZ * this.motionZ);
  		float var2 = (float)Math.atan((double)(-this.motionY * 0.2F)) * 15.0F;
-@@ -96,6 +141,10 @@
+@@ -96,6 +168,10 @@
  	}
  
  	public final void onDeath(Entity var1) {
@@ -1776,7 +1983,7 @@
  		this.setSize(0.2F, 0.2F);
  		this.setPosition(this.posX, this.posY, this.posZ);
  		this.motionY = 0.1F;
-@@ -211,6 +260,10 @@
+@@ -211,6 +287,10 @@
  				if(var2 == 0) {
  					return false;
  				} else {
@@ -1787,7 +1994,7 @@
  					return super.attackEntityFrom(var1, var2);
  				}
  			}
-@@ -219,4 +272,138 @@
+@@ -219,4 +299,158 @@
  
  	public void displayGUIFurnace(TileEntityFurnace var1) {
  	}
@@ -1815,7 +2022,7 @@
 +	public boolean sleepInBedAt(int var1, int var2, int var3) {
 +		if(!this.sleeping && this.health > 0) {
 +			if(Math.abs(this.posX - ((float)var1 + 0.5F)) <= 3.5F && Math.abs((this.posY - this.yOffset) - (float)var2) <= 2.5F && Math.abs(this.posZ - ((float)var3 + 0.5F)) <= 3.5F) {
-+				if(!this.worldObj.isNighttime()) {
++				if(!this.canSleepAnytime() && !this.worldObj.isNighttime()) {
 +					this.addChatMessage("You can only sleep at night");
 +					return false;
 +				} else {
@@ -1909,20 +2116,40 @@
 +	public void addChatMessage(String var1) {
 +	}
 +
++	public boolean canSleepAnytime() {
++		return false;
++	}
++
 +	public void onSleepGuiOpen() {
 +	}
 +
-+	public void onBeforeAdvanceToMorning() {
++	public void onWakeUpFromSleep(boolean var1) {
 +	}
 +
-+	public void onWakeUpFromSleep(boolean var1) {
++	public void onDreamSidewaysDrift() {
++	}
++
++	public final boolean isOutsideHorizontalBorder() {
++		if(this.worldObj == null) {
++			return false;
++		} else {
++			return this.posX < 0.0F || this.posZ < 0.0F || this.posX > (float)this.worldObj.width || this.posZ > (float)this.worldObj.length;
++		}
++	}
++
++	public final boolean isAtHorizontalWorldBorder() {
++		if(this.worldObj == null) {
++			return false;
++		} else {
++			return this.boundingBox.minX <= 0.0F || this.boundingBox.minZ <= 0.0F || this.boundingBox.maxX >= (float)this.worldObj.width || this.boundingBox.maxZ >= (float)this.worldObj.length;
++		}
 +	}
 +
 +	public final boolean isAtWorldBorder() {
 +		if(this.worldObj == null) {
 +			return false;
 +		} else {
-+			return this.boundingBox.minX <= 0.0F || this.boundingBox.minZ <= 0.0F || this.boundingBox.maxX >= (float)this.worldObj.width || this.boundingBox.maxZ >= (float)this.worldObj.length || this.boundingBox.minY <= 0.0F;
++			return this.isAtHorizontalWorldBorder() || this.boundingBox.minY <= 0.0F;
 +		}
 +	}
  }
@@ -2435,7 +2662,7 @@
  	public final void notifyBlocksOfNeighborChange(int var1, int var2, int var3, int var4) {
  		this.notifyBlockOfNeighborChange(var1 - 1, var2, var3, var4);
  		this.notifyBlockOfNeighborChange(var1 + 1, var2, var3, var4);
-@@ -516,6 +527,30 @@
+@@ -516,6 +527,25 @@
  		}
  
  		return var2;
@@ -2456,17 +2683,12 @@
 +		this.updateChunkLight(this.getSkyBrightness());
 +	}
 +
-+	public final void setTimeToNightForScreenshot() {
-+		this.worldTime = 15600;
-+		this.updateChunkLight(this.getSkyBrightness());
-+	}
-+
 +	public final void flushAllLighting() {
 +		this.lightUpdates.flushAllUpdates();
  	}
  
  	public final void tick() {
-@@ -1595,7 +1630,7 @@
+@@ -1595,7 +1625,7 @@
  			IWorldAccess var2 = (IWorldAccess)this.worldAccesses.get(var1);
  
  			for(int var3 = 0; var3 < this.entityMap.entities.size(); ++var3) {
