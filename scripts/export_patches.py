@@ -5,6 +5,7 @@ import shutil
 NEW_FILES = [
     "net/minecraft/client/InbedevSaveManager.java",
     "net/minecraft/client/InbedevTexture.java",
+    "net/minecraft/client/InbedevWorldPreloader.java",
     "net/minecraft/client/gui/GuiPastWorlds.java",
     "net/minecraft/client/gui/GuiSleep.java",
     "net/minecraft/game/item/ItemBed.java",

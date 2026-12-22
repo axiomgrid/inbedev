@@ -402,30 +402,40 @@ public class InbedevSelfTest {
 			}
 			check(!dreamer.isPlayerSleeping() && dreamer.wakeUpCompletedCount == 1, "Dream sleep completes after 100 ticks even in Paradise");
 
-			// 9. Depth-scaled surrealism (Layer 1 mostly Island/Inland & Square/Long; Layer 3+ mostly Floating/Flat & Deep; 25% Woods in Normal; Small/Normal only)
-			int l1Surreal = 0, l3Surreal = 0, l1Deep = 0, l3Deep = 0, normWoods = 0;
+			// 9. Uniform dream generation across all layers (all 4 Types, 3 Shapes, Small/Normal, 25% Woods in Normal) + background preloader
+			int[] typeCounts = new int[4];
+			int[] shapeCounts = new int[3];
+			int normWoods = 0;
 			for(int i = 0; i < 2000; ++i) {
-				int[] p1 = InbedevSaveManager.rollDreamWorldParams(InbedevSaveManager.CATEGORY_NORMAL, 1, rng);
+				int[] p1 = InbedevSaveManager.rollDreamWorldParams(InbedevSaveManager.CATEGORY_NORMAL, rng);
 				check(p1[2] == 0 || p1[2] == 1, "Dream size is Small or Normal only");
 				check(p1[3] == 0 || p1[3] == 3, "Normal Dream theme is Normal or Woods");
 				if(p1[3] == 3) ++normWoods;
-				if(p1[0] == 2 || p1[0] == 3) ++l1Surreal;
-				if(p1[1] == 2) ++l1Deep;
+				++typeCounts[p1[0]];
+				++shapeCounts[p1[1]];
 
-				int[] p3 = InbedevSaveManager.rollDreamWorldParams(InbedevSaveManager.CATEGORY_SWEET, 3, rng);
-				check(p3[3] == 2, "Sweet Dream is always Paradise");
-				if(p3[0] == 2 || p3[0] == 3) ++l3Surreal;
-				if(p3[1] == 2) ++l3Deep;
+				int[] ps = InbedevSaveManager.rollDreamWorldParams(InbedevSaveManager.CATEGORY_SWEET, rng);
+				check(ps[3] == 2, "Sweet Dream is always Paradise");
 
-				int[] pn = InbedevSaveManager.rollDreamWorldParams(InbedevSaveManager.CATEGORY_NIGHTMARE, 2, rng);
+				int[] pn = InbedevSaveManager.rollDreamWorldParams(InbedevSaveManager.CATEGORY_NIGHTMARE, rng);
 				check(pn[3] == 1, "Nightmare is always Hell");
 			}
 			check(normWoods > 400 && normWoods < 600, "Normal Dreams ~25% Woods (got " + normWoods + "/2000)");
-			check(l1Surreal < 650 && l3Surreal > 1550, "Floating/Flat scales up with dream depth (L1=" + l1Surreal + ", L3=" + l3Surreal + ")");
-			check(l1Deep < 450 && l3Deep > 1050, "Deep shape scales up with dream depth (L1=" + l1Deep + ", L3=" + l3Deep + ")");
+			for(int t = 0; t < 4; ++t) {
+				check(typeCounts[t] > 380 && typeCounts[t] < 620, "Dream type " + t + " uniform ~25% (got " + typeCounts[t] + "/2000)");
+			}
+			for(int s = 0; s < 3; ++s) {
+				check(shapeCounts[s] > 550 && shapeCounts[s] < 790, "Dream shape " + s + " uniform ~33% (got " + shapeCounts[s] + "/2000)");
+			}
 			check(InbedevSaveManager.formatDreamWorldDesc(2, 2, 1, 2).equals("Floating Deep"), "formatDreamWorldDesc formats Floating Deep");
 			check(InbedevSaveManager.formatDreamWorldDesc(1, 1, 0, 3).equals("Woods Island Long"), "formatDreamWorldDesc includes Woods prefix");
-			System.out.println("[PASS] Category roll, weighted dream scoring, depth-scaled world types, Day Dreams, & Paradise dream sleep");
+
+			// Verify silent preloader generates valid Small dream world with starter-house bed off-thread without loading screen
+			net.minecraft.client.InbedevWorldPreloader preloader = new net.minecraft.client.InbedevWorldPreloader((net.minecraft.client.Minecraft)null);
+			World preGen = preloader.generateDreamWorldSilent(2, 0, 0, 1, "Nightmare");
+			check(preGen != null && preGen.width == 128 && preGen.length == 128 && preGen.height == 64 && preGen.skyBrightness == 7, "Silent preloader generates Floating Hell Small dream");
+			check(preGen.getBlockId(preGen.xSpawn + 2, preGen.ySpawn - 1, preGen.zSpawn + 1) == Block.bed.blockID, "Preloaded dream has bed placed inside starter house");
+			System.out.println("[PASS] Uniform dream types, weighted scoring, Day Dreams, Paradise sleep, & silent preloader");
 		} finally {
 			deleteRecursive(tempGameDir);
 		}

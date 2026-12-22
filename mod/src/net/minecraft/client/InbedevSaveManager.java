@@ -108,91 +108,23 @@ public final class InbedevSaveManager {
 	}
 
 	// Returns {worldType (0=Inland,1=Island,2=Floating,3=Flat), worldShape (0=Square,1=Long,2=Deep), worldSize (0=Small,1=Normal), worldTheme (0=Normal,1=Hell,2=Paradise,3=Woods)}
-	public static int[] rollDreamWorldParams(String var0, int var1, Random var2) {
-		String var3 = normalizeCategory(var0);
-		int var4;
-		if(CATEGORY_SWEET.equals(var3)) {
-			var4 = 2;
-		} else if(CATEGORY_NIGHTMARE.equals(var3)) {
-			var4 = 1;
+	// Identical distribution across all dream layers.
+	public static int[] rollDreamWorldParams(String var0, Random var1) {
+		String var2 = normalizeCategory(var0);
+		int var3;
+		if(CATEGORY_SWEET.equals(var2)) {
+			var3 = 2;
+		} else if(CATEGORY_NIGHTMARE.equals(var2)) {
+			var3 = 1;
 		} else {
 			// Normal Dreams: 25% Woods (3), 75% Normal (0)
-			var4 = var2.nextInt(4) == 0 ? 3 : 0;
+			var3 = var1.nextInt(4) == 0 ? 3 : 0;
 		}
 
-		// Depth-scaled surrealism for Type
-		int var5 = var2.nextInt(100);
-		int var6;
-		if(var1 <= 1) {
-			// Layer 1: 40% Island, 35% Inland, 15% Floating, 10% Flat
-			if(var5 < 40) {
-				var6 = 1;
-			} else if(var5 < 75) {
-				var6 = 0;
-			} else if(var5 < 90) {
-				var6 = 2;
-			} else {
-				var6 = 3;
-			}
-		} else if(var1 == 2) {
-			// Layer 2: 45% Floating, 25% Flat, 15% Island, 15% Inland
-			if(var5 < 45) {
-				var6 = 2;
-			} else if(var5 < 70) {
-				var6 = 3;
-			} else if(var5 < 85) {
-				var6 = 1;
-			} else {
-				var6 = 0;
-			}
-		} else {
-			// Layer 3+: 60% Floating, 25% Flat, 10% Island, 5% Inland
-			if(var5 < 60) {
-				var6 = 2;
-			} else if(var5 < 85) {
-				var6 = 3;
-			} else if(var5 < 95) {
-				var6 = 1;
-			} else {
-				var6 = 0;
-			}
-		}
-
-		// Depth-scaled surrealism for Shape
-		int var7 = var2.nextInt(100);
-		int var8;
-		if(var1 <= 1) {
-			// Layer 1: 55% Square, 30% Long, 15% Deep
-			if(var7 < 55) {
-				var8 = 0;
-			} else if(var7 < 85) {
-				var8 = 1;
-			} else {
-				var8 = 2;
-			}
-		} else if(var1 == 2) {
-			// Layer 2: 45% Deep, 30% Long, 25% Square
-			if(var7 < 45) {
-				var8 = 2;
-			} else if(var7 < 75) {
-				var8 = 1;
-			} else {
-				var8 = 0;
-			}
-		} else {
-			// Layer 3+: 60% Deep, 25% Long, 15% Square
-			if(var7 < 60) {
-				var8 = 2;
-			} else if(var7 < 85) {
-				var8 = 1;
-			} else {
-				var8 = 0;
-			}
-		}
-
-		// Size: Small (0 -> 128) or Normal (1 -> 256)
-		int var9 = var2.nextBoolean() ? 1 : 0;
-		return new int[]{var6, var8, var9, var4};
+		int var4 = var1.nextInt(4);
+		int var5 = var1.nextInt(3);
+		int var6 = var1.nextBoolean() ? 1 : 0;
+		return new int[]{var4, var5, var6, var3};
 	}
 
 	public static String formatDreamWorldDesc(int var0, int var1, int var2, int var3) {
@@ -361,6 +293,26 @@ public final class InbedevSaveManager {
 			}
 
 			return var0.score;
+		}
+	}
+
+	public static int incrementDreamScoreForFolder(File var0, String var1, String var2, String var3) {
+		if(var0 == null) {
+			return 1;
+		} else {
+			DreamEntry var4 = readDreamFolderEntry(var0, var2);
+			int var5 = (var4 != null ? var4.score : 1) + 1;
+			String var6 = var4 != null ? var4.category : var1;
+			String var7 = var4 != null ? var4.origin : var2;
+			String var8 = var4 != null && var4.worldDesc.length() > 0 ? var4.worldDesc : var3;
+
+			try {
+				writeDreamMeta(var0, var6, var5, var7, var8);
+			} catch (IOException var10) {
+				var10.printStackTrace();
+			}
+
+			return var5;
 		}
 	}
 

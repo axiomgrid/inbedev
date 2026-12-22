@@ -25,6 +25,8 @@ public class VerifyDistJar {
 		Class cSaveMgr = Class.forName("net.minecraft.client.InbedevSaveManager");
 		Class cDreamEntry = Class.forName("net.minecraft.client.InbedevSaveManager$DreamEntry");
 		Class cDreamLayer = Class.forName("net.minecraft.client.InbedevSaveManager$DreamLayer");
+		Class cPreloader = Class.forName("net.minecraft.client.InbedevWorldPreloader");
+		Class cPreloadedDream = Class.forName("net.minecraft.client.InbedevWorldPreloader$PreloadedDream");
 		Class cTexture = Class.forName("net.minecraft.client.InbedevTexture");
 		Class cCraft = Class.forName("net.minecraft.a.b.a.f");
 
