@@ -464,6 +464,55 @@ public class InbedevSelfTest {
 			InbedevSaveManager.saveSingleWorld(tempGameDir, w, new LevelLoader((IProgressUpdate)null) {});
 			check(InbedevSaveManager.hasSeenFirstDreamTip(tempGameDir), "First-dream tip marker preserved across saveSingleWorld");
 			System.out.println("[PASS] Uniform dream types, naming, sorting, atmosphere cues, onboarding marker, & silent preloader");
+
+			// 11. v1.0.4: 16-color wool beds, dyeing recipes, dream category biasing, Day Dreams category filter, & dream stats
+			for(int ci = 0; ci < 16; ++ci) {
+				check(Block.coloredBeds[ci] != null && Block.coloredBeds[ci].blockID == 63 + ci, "Colored bed " + ci + " registered at ID " + (63 + ci));
+				check(BlockBed.isBedBlock(63 + ci) && BlockBed.getBedColorIndex(63 + ci) == ci, "BlockBed helpers match color " + ci);
+			}
+			// Dyeing recipes
+			ItemStack dyedYellow = cm.findMatchingRecipe(new int[]{Block.clothGray.blockID, Block.plantYellow.blockID, -1, -1, -1, -1, -1, -1, -1});
+			check(dyedYellow != null && dyedYellow.itemID == Block.clothYellow.blockID, "Gray wool + Dandelion crafts Yellow wool");
+			ItemStack dyedRed = cm.findMatchingRecipe(new int[]{-1, Block.clothGray.blockID, -1, Block.plantRed.blockID, -1, -1, -1, -1, -1});
+			check(dyedRed != null && dyedRed.itemID == Block.clothRed.blockID, "Gray wool + Rose crafts Red wool");
+			ItemStack dyedGreen = cm.findMatchingRecipe(new int[]{Block.clothGray.blockID, Block.sapling.blockID, -1, -1, -1, -1, -1, -1, -1});
+			check(dyedGreen != null && dyedGreen.itemID == Block.clothGreen.blockID, "Gray wool + Sapling crafts Green wool");
+			// Colored bed crafting preserves wool color index in itemDamage
+			ItemStack yellowBed = cm.findMatchingRecipe(new int[]{Block.clothYellow.blockID, Block.clothYellow.blockID, Block.clothYellow.blockID, p, p, p, -1, -1, -1});
+			check(yellowBed != null && yellowBed.itemID == Item.bed.shiftedIndex && yellowBed.itemDamage == 2, "Yellow wool bed has itemDamage=2 (got " + (yellowBed != null ? yellowBed.itemDamage : -1) + ")");
+			check(Item.bed.getIconIndex(yellowBed) == 146, "Yellow bed icon index is 144+2=146");
+			check(Item.bed.getMaxDamage() == 0, "ItemBed maxDamage is 0 so no durability bar renders");
+			// Colored bed placement places colored block ID & sleeping works on colored bed
+			player.rotationYaw = 0.0F;
+			check(Item.bed.onItemUse(yellowBed, w, 18, 10, 15, 1), "Place yellow bed");
+			check(w.getBlockId(18, 11, 15) == 65 && w.getBlockId(18, 11, 16) == 65, "Yellow bed places block ID 65 for both halves");
+			// Dream color biasing distributions
+			int sweetBiasSweet = 0, nightBiasNight = 0, normBiasNorm = 0;
+			for(int i = 0; i < 4000; ++i) {
+				if(InbedevSaveManager.CATEGORY_SWEET.equals(InbedevSaveManager.rollDreamCategory(rng, 2))) ++sweetBiasSweet;
+				if(InbedevSaveManager.CATEGORY_NIGHTMARE.equals(InbedevSaveManager.rollDreamCategory(rng, 0))) ++nightBiasNight;
+				if(InbedevSaveManager.CATEGORY_NORMAL.equals(InbedevSaveManager.rollDreamCategory(rng, 4))) ++normBiasNorm;
+			}
+			check(sweetBiasSweet > 2000 && sweetBiasSweet < 2400, "Yellow bed biases Sweet ~55% (got " + sweetBiasSweet + "/4000)");
+			check(nightBiasNight > 2000 && nightBiasNight < 2400, "Red bed biases Nightmare ~55% (got " + nightBiasNight + "/4000)");
+			check(normBiasNorm > 2600 && normBiasNorm < 3000, "Green bed biases Normal ~70% (got " + normBiasNorm + "/4000)");
+			// Theme-colored starter house beds in preloaded dreams
+			World sweetGen = preloader.generateDreamWorldSilent(1, 0, 0, 2, "Sweet Dream");
+			check(sweetGen.getBlockId(sweetGen.xSpawn + 2, sweetGen.ySpawn - 1, sweetGen.zSpawn + 1) == 65, "Sweet Dream starter bed is Yellow (ID 65)");
+			World normGen = preloader.generateDreamWorldSilent(1, 0, 0, 0, "Normal Dream");
+			check(normGen.getBlockId(normGen.xSpawn + 2, normGen.ySpawn - 1, normGen.zSpawn + 1) == 77, "Normal Dream starter bed is Gray (ID 77)");
+			// Dream stats (size & playtime) persistence & formatting + Day Dreams category filtering
+			InbedevSaveManager.updateDreamStatsForFolder(sweetEntry.folder, sweetEntry.category, sweetEntry.origin, sweetEntry.worldDesc, "128x128x64", 74400L);
+			List filteredSweet = InbedevSaveManager.listDayDreamEntries(tempGameDir, false, InbedevSaveManager.CATEGORY_SWEET);
+			check(filteredSweet.size() == 1, "Day Dreams Sweet filter returns only 1 Sweet Dream (got " + filteredSweet.size() + ")");
+			InbedevSaveManager.DreamEntry statEntry = (InbedevSaveManager.DreamEntry)filteredSweet.get(0);
+			check("128x128x64".equals(statEntry.worldSizeLabel) && statEntry.playTimeTicks == 74400L, "World size & playtime persisted in meta.txt");
+			check("1h 02m".equals(InbedevSaveManager.formatPlayTime(74400L)) && "5m".equals(InbedevSaveManager.formatPlayTime(6000L)) && "<1m".equals(InbedevSaveManager.formatPlayTime(200L)), "formatPlayTime formats hours, minutes, and <1m");
+			List filteredNorm = InbedevSaveManager.listDayDreamEntries(tempGameDir, false, InbedevSaveManager.CATEGORY_NORMAL);
+			check(filteredNorm.size() == 2, "Day Dreams Normal filter returns only 2 Normal Dreams (got " + filteredNorm.size() + ")");
+			List filteredNight = InbedevSaveManager.listDayDreamEntries(tempGameDir, false, InbedevSaveManager.CATEGORY_NIGHTMARE);
+			check(filteredNight.size() == 0, "Day Dreams Nightmare filter returns 0 Nightmares");
+			System.out.println("[PASS] 16-color wool beds, dyeing, dream color biasing, category filter, & dream stats");
 		} finally {
 			deleteRecursive(tempGameDir);
 		}

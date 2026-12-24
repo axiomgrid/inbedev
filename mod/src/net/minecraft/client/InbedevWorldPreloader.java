@@ -10,6 +10,7 @@ import java.util.Random;
 import javax.imageio.ImageIO;
 import net.minecraft.game.level.World;
 import net.minecraft.game.level.block.Block;
+import net.minecraft.game.level.block.BlockBed;
 import net.minecraft.game.level.generator.LevelGenerator;
 import util.IProgressUpdate;
 
@@ -34,9 +35,11 @@ public final class InbedevWorldPreloader {
 		public final int score;
 		public final String worldDesc;
 		public final String customName;
+		public final String worldSizeLabel;
+		public final long playTimeTicks;
 		public final boolean isBrandNew;
 
-		public PreloadedDream(World var1, File var2, File var3, String var4, String var5, int var6, String var7, String var8, boolean var9) {
+		public PreloadedDream(World var1, File var2, File var3, String var4, String var5, int var6, String var7, String var8, String var9, long var10, boolean var12) {
 			this.world = var1;
 			this.folder = var2;
 			this.saveFile = var3;
@@ -45,7 +48,9 @@ public final class InbedevWorldPreloader {
 			this.score = var6 > 0 ? var6 : 1;
 			this.worldDesc = var7 != null ? var7 : "";
 			this.customName = var8 != null ? var8.trim() : "";
-			this.isBrandNew = var9;
+			this.worldSizeLabel = var9 != null && var9.trim().length() > 0 ? var9.trim() : InbedevSaveManager.formatWorldSize(var1);
+			this.playTimeTicks = var10 > 0L ? var10 : 0L;
+			this.isBrandNew = var12;
 		}
 	}
 
@@ -67,6 +72,8 @@ public final class InbedevWorldPreloader {
 
 	private boolean dreamSlotsDesired = false;
 	private File activeDreamFolder = null;
+	private int desiredDownBedColor = -1;
+	private int readyDownBedColor = -2;
 	private int downEpoch = 0;
 	private PreloadedDream readyDownDream = null;
 	private int sidewaysEpoch = 0;
@@ -145,6 +152,26 @@ public final class InbedevWorldPreloader {
 
 	public final void requestDreamSlots() {
 		synchronized(this.lock) {
+			this.dreamSlotsDesired = true;
+			this.lock.notifyAll();
+		}
+	}
+
+	private static boolean sameBedColorBias(int var0, int var1) {
+		String var2 = InbedevSaveManager.getDreamBiasForBedColor(var0);
+		String var3 = InbedevSaveManager.getDreamBiasForBedColor(var1);
+		return var2 == null ? var3 == null : var2.equals(var3);
+	}
+
+	public final void setNextDownBedColor(int var1) {
+		synchronized(this.lock) {
+			if(this.readyDownDream != null && !sameBedColorBias(this.readyDownBedColor, var1)) {
+				this.readyDownDream = null;
+				this.readyDownBedColor = -2;
+				++this.downEpoch;
+			}
+
+			this.desiredDownBedColor = var1;
 			this.dreamSlotsDesired = true;
 			this.lock.notifyAll();
 		}
@@ -234,23 +261,29 @@ public final class InbedevWorldPreloader {
 	}
 
 	public final PreloadedDream takeDownDream() {
-		PreloadedDream var1 = null;
+		return this.takeDownDream(-1);
+	}
+
+	public final PreloadedDream takeDownDream(int var1) {
+		PreloadedDream var2 = null;
 		synchronized(this.lock) {
-			if(this.readyDownDream != null) {
-				var1 = this.readyDownDream;
+			if(this.readyDownDream != null && sameBedColorBias(this.readyDownBedColor, var1)) {
+				var2 = this.readyDownDream;
 				this.readyDownDream = null;
+				this.readyDownBedColor = -2;
 				++this.downEpoch;
-			} else if(this.readySidewaysDream != null) {
-				var1 = this.readySidewaysDream;
+			} else if(this.readySidewaysDream != null && InbedevSaveManager.getDreamBiasForBedColor(var1) == null) {
+				var2 = this.readySidewaysDream;
 				this.readySidewaysDream = null;
 				++this.sidewaysEpoch;
 			}
 
+			this.desiredDownBedColor = -1;
 			this.dreamSlotsDesired = true;
 			this.lock.notifyAll();
 		}
 
-		return var1 != null ? var1 : this.buildNextDream();
+		return var2 != null ? var2 : this.buildNextDream(var1);
 	}
 
 	public final PreloadedDream takeSidewaysDream() {
@@ -260,9 +293,10 @@ public final class InbedevWorldPreloader {
 				var1 = this.readySidewaysDream;
 				this.readySidewaysDream = null;
 				++this.sidewaysEpoch;
-			} else if(this.readyDownDream != null) {
+			} else if(this.readyDownDream != null && InbedevSaveManager.getDreamBiasForBedColor(this.readyDownBedColor) == null) {
 				var1 = this.readyDownDream;
 				this.readyDownDream = null;
+				this.readyDownBedColor = -2;
 				++this.downEpoch;
 			}
 
@@ -270,7 +304,7 @@ public final class InbedevWorldPreloader {
 			this.lock.notifyAll();
 		}
 
-		return var1 != null ? var1 : this.buildNextDream();
+		return var1 != null ? var1 : this.buildNextDream(-1);
 	}
 
 	public final boolean hasReadyWakingWorld() {
@@ -289,6 +323,7 @@ public final class InbedevWorldPreloader {
 		while(this.running) {
 			int var1 = 0; // 1=waking, 2=up, 3=downDream, 4=sidewaysDream
 			int var2 = 0;
+			int var18 = -1;
 			File var3 = null;
 			synchronized(this.lock) {
 				while(this.running) {
@@ -308,6 +343,7 @@ public final class InbedevWorldPreloader {
 					if(this.dreamSlotsDesired && this.readyDownDream == null) {
 						var1 = 3;
 						var2 = this.downEpoch;
+						var18 = this.desiredDownBedColor;
 						break;
 					}
 
@@ -347,14 +383,15 @@ public final class InbedevWorldPreloader {
 						}
 					}
 				} else if(var1 == 3) {
-					PreloadedDream var16 = this.buildNextDream();
+					PreloadedDream var16 = this.buildNextDream(var18);
 					synchronized(this.lock) {
 						if(this.downEpoch == var2 && var16 != null) {
 							this.readyDownDream = var16;
+							this.readyDownBedColor = var18;
 						}
 					}
 				} else if(var1 == 4) {
-					PreloadedDream var17 = this.buildNextDream();
+					PreloadedDream var17 = this.buildNextDream(-1);
 					synchronized(this.lock) {
 						if(this.sidewaysEpoch == var2 && var17 != null) {
 							this.readySidewaysDream = var17;
@@ -387,13 +424,17 @@ public final class InbedevWorldPreloader {
 	}
 
 	public final PreloadedDream buildNextDream() {
+		return this.buildNextDream(-1);
+	}
+
+	public final PreloadedDream buildNextDream(int var14) {
 		File var1 = this.mc != null ? this.mc.mcDataDir : null;
 		File var9;
 		synchronized(this.lock) {
 			var9 = this.activeDreamFolder;
 		}
 
-		String var2 = InbedevSaveManager.rollDreamCategory(this.rand);
+		String var2 = InbedevSaveManager.rollDreamCategory(this.rand, var14);
 		String var3 = InbedevSaveManager.getCategoryLabel(var2);
 		List var4 = InbedevSaveManager.listDreamableEntriesByCategory(var1, var2);
 		// Avoid re-entering the exact dream folder the player is currently standing in
@@ -414,14 +455,15 @@ public final class InbedevWorldPreloader {
 		if(var5 != null && var5.hasSaveFile()) {
 			World var6 = this.loadWorldFileSilent(var5.saveFile);
 			if(var6 != null) {
-				return new PreloadedDream(var6, var5.folder, var5.saveFile, var5.category, var5.origin, var5.score, var5.worldDesc, var5.customName, false);
+				String var15 = var5.worldSizeLabel != null && var5.worldSizeLabel.length() > 0 ? var5.worldSizeLabel : InbedevSaveManager.formatWorldSize(var6);
+				return new PreloadedDream(var6, var5.folder, var5.saveFile, var5.category, var5.origin, var5.score, var5.worldDesc, var5.customName, var15, var5.playTimeTicks, false);
 			}
 		}
 
 		int[] var11 = InbedevSaveManager.rollDreamWorldParams(var2, this.rand);
 		String var7 = InbedevSaveManager.formatDreamWorldDesc(var11[0], var11[1], var11[2], var11[3]);
 		World var8 = this.generateDreamWorldSilent(var11[0], var11[1], var11[2], var11[3], var3);
-		return new PreloadedDream(var8, (File)null, (File)null, var2, InbedevSaveManager.ORIGIN_DREAM, 1, var7, "", true);
+		return new PreloadedDream(var8, (File)null, (File)null, var2, InbedevSaveManager.ORIGIN_DREAM, 1, var7, "", InbedevSaveManager.formatWorldSize(var8), 0L, true);
 	}
 
 	public final World generateDreamWorldSilent(int var1, int var2, int var3, int var4, String var5) {
@@ -446,14 +488,15 @@ public final class InbedevWorldPreloader {
 		World var11 = var7.generate(var6, var8, var9, var10);
 		var11.name = var5;
 		var11.saveFolderName = InbedevSaveManager.DREAMS_DIR_NAME;
-		// Place a bed inside the starter house so even Nightmare (no grass/sheep) worlds have a bed
+		// Place a theme-colored bed inside the starter house (Red in Hell/Nightmare, Yellow in Paradise/Sweet, Gray in Normal/Woods)
+		int var15 = var4 == 1 ? Block.bed.blockID : (var4 == 2 ? BlockBed.getBlockIdForColor(2) : BlockBed.getBlockIdForColor(14));
 		int var12 = var11.xSpawn + 2;
 		int var13 = var11.ySpawn - 1;
 		int var14 = var11.zSpawn + 1;
 		if(var12 > 1 && var12 < var11.width - 2 && var13 > 1 && var13 < var11.height - 2 && var14 > 1 && var14 + 1 < var11.length - 2) {
-			var11.setBlockWithNotify(var12, var13, var14, Block.bed.blockID);
+			var11.setBlockWithNotify(var12, var13, var14, var15);
 			var11.setBlockMetadata(var12, var13, var14, 0);
-			var11.setBlockWithNotify(var12, var13, var14 + 1, Block.bed.blockID);
+			var11.setBlockWithNotify(var12, var13, var14 + 1, var15);
 			var11.setBlockMetadata(var12, var13, var14 + 1, 8);
 		}
 

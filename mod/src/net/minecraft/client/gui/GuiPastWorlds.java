@@ -12,6 +12,7 @@ public final class GuiPastWorlds extends GuiScreen {
 	private List entries = new ArrayList();
 	private int currentIndex = 0;
 	private boolean sortByScore = false;
+	private int filterMode = 0; // 0=All, 1=Normal, 2=Sweet, 3=Nightmare
 	private boolean renaming = false;
 	private String renameBuffer = "";
 	private int cursorTicks = 0;
@@ -20,6 +21,7 @@ public final class GuiPastWorlds extends GuiScreen {
 	private String statusMessage = null;
 	private int statusTicks = 0;
 	private GuiButton btnSort;
+	private GuiButton btnFilter;
 	private GuiButton btnRename;
 	private GuiButton btnPrev;
 	private GuiButton btnOpenSave;
@@ -35,9 +37,29 @@ public final class GuiPastWorlds extends GuiScreen {
 		this.currentIndex = var2;
 	}
 
+	private String getFilterCategory() {
+		if(this.filterMode == 1) {
+			return InbedevSaveManager.CATEGORY_NORMAL;
+		} else if(this.filterMode == 2) {
+			return InbedevSaveManager.CATEGORY_SWEET;
+		} else {
+			return this.filterMode == 3 ? InbedevSaveManager.CATEGORY_NIGHTMARE : null;
+		}
+	}
+
+	private String getFilterButtonLabel() {
+		if(this.filterMode == 1) {
+			return "Show: Normal";
+		} else if(this.filterMode == 2) {
+			return "Show: Sweet";
+		} else {
+			return this.filterMode == 3 ? "Show: Nightmare" : "Show: All";
+		}
+	}
+
 	public final void initGui() {
 		this.controlList.clear();
-		this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore);
+		this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore, this.getFilterCategory());
 		if(this.currentIndex < 0) {
 			this.currentIndex = 0;
 		}
@@ -46,14 +68,16 @@ public final class GuiPastWorlds extends GuiScreen {
 			this.currentIndex = Math.max(0, this.entries.size() - 1);
 		}
 
-		this.btnSort = new GuiButton(6, 8, 6, 88, 20, this.sortByScore ? "Sort: Dreamt" : "Sort: Recent");
-		this.btnRename = new GuiButton(7, this.width - 74, 6, 66, 20, "Rename");
+		this.btnSort = new GuiButton(6, 6, 6, 78, 20, this.sortByScore ? "Sort: Dreamt" : "Sort: Recent");
+		this.btnFilter = new GuiButton(8, 86, 6, 90, 20, this.getFilterButtonLabel());
+		this.btnRename = new GuiButton(7, this.width - 70, 6, 64, 20, "Rename");
 		int var1 = this.height - 28;
 		this.btnPrev = new GuiButton(1, this.width / 2 - 170, var1, 68, 20, "< Prev");
 		this.btnOpenSave = new GuiButton(5, this.width / 2 - 98, var1, 104, 20, "Open .mclevel");
 		this.btnDone = new GuiButton(0, this.width / 2 + 10, var1, 88, 20, "Done");
 		this.btnNext = new GuiButton(2, this.width / 2 + 102, var1, 68, 20, "Next >");
 		this.controlList.add(this.btnSort);
+		this.controlList.add(this.btnFilter);
 		this.controlList.add(this.btnRename);
 		this.controlList.add(this.btnPrev);
 		this.controlList.add(this.btnOpenSave);
@@ -70,6 +94,8 @@ public final class GuiPastWorlds extends GuiScreen {
 	private void updateButtons() {
 		this.btnSort.displayString = this.sortByScore ? "Sort: Dreamt" : "Sort: Recent";
 		this.btnSort.enabled = !this.renaming && this.entries.size() > 1;
+		this.btnFilter.displayString = this.getFilterButtonLabel();
+		this.btnFilter.enabled = !this.renaming;
 		this.btnPrev.enabled = !this.renaming && this.currentIndex > 0;
 		this.btnNext.enabled = !this.renaming && this.currentIndex + 1 < this.entries.size();
 		InbedevSaveManager.DreamEntry var1 = this.getCurrentEntry();
@@ -205,7 +231,7 @@ public final class GuiPastWorlds extends GuiScreen {
 				}
 
 				this.sortByScore = !this.sortByScore;
-				this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore);
+				this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore, this.getFilterCategory());
 				this.currentIndex = 0;
 				if(var4 != null) {
 					for(int var6 = 0; var6 < this.entries.size(); ++var6) {
@@ -217,6 +243,12 @@ public final class GuiPastWorlds extends GuiScreen {
 					}
 				}
 
+				this.loadCurrentImage();
+				this.updateButtons();
+			} else if(var1.id == 8 && !this.renaming) {
+				this.filterMode = (this.filterMode + 1) % 4;
+				this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore, this.getFilterCategory());
+				this.currentIndex = 0;
 				this.loadCurrentImage();
 				this.updateButtons();
 			} else if(var1.id == 7) {
@@ -272,7 +304,8 @@ public final class GuiPastWorlds extends GuiScreen {
 		drawCenteredString(this.fontRenderer, "Day Dreams", this.width / 2, 6, 16777215);
 		InbedevSaveManager.DreamEntry var4 = this.getCurrentEntry();
 		if(var4 == null) {
-			drawCenteredString(this.fontRenderer, "No day dreams yet.", this.width / 2, this.height / 2 - 4, 10526880);
+			String var13 = this.filterMode == 1 ? "No normal dreams yet." : (this.filterMode == 2 ? "No sweet dreams yet." : (this.filterMode == 3 ? "No nightmares yet." : "No day dreams yet."));
+			drawCenteredString(this.fontRenderer, var13, this.width / 2, this.height / 2 - 4, 10526880);
 		} else {
 			String var5 = (this.currentIndex + 1) + "/" + this.entries.size() + " - ";
 			if(var4.customName != null && var4.customName.length() > 0) {
@@ -323,8 +356,20 @@ public final class GuiPastWorlds extends GuiScreen {
 				drawString(this.fontRenderer, var12, this.width / 2 - 114, var11 + 5, 16777215);
 			} else if(this.statusMessage != null) {
 				drawCenteredString(this.fontRenderer, this.statusMessage, this.width / 2, this.height - 38, 5635925);
-			} else if(var4.timestampLabel != null && var4.timestampLabel.length() > 0) {
-				drawCenteredString(this.fontRenderer, var4.timestampLabel, this.width / 2, this.height - 38, 10526880);
+			} else {
+				String var14 = var4.timestampLabel != null ? var4.timestampLabel : "";
+				if(var4.worldSizeLabel != null && var4.worldSizeLabel.length() > 0) {
+					var14 = var14.length() > 0 ? var14 + "  |  " + var4.worldSizeLabel : var4.worldSizeLabel;
+				}
+
+				String var15 = InbedevSaveManager.formatPlayTime(var4.playTimeTicks);
+				if(var15.length() > 0) {
+					var14 = var14.length() > 0 ? var14 + "  |  " + var15 : var15;
+				}
+
+				if(var14.length() > 0) {
+					drawCenteredString(this.fontRenderer, var14, this.width / 2, this.height - 38, 10526880);
+				}
 			}
 		}
 

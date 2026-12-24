@@ -10,6 +10,18 @@ public final class ItemBed extends Item {
 	public ItemBed(int var1) {
 		super(var1);
 		this.maxStackSize = 1;
+		this.maxDamage = 0;
+	}
+
+	public final int getIconIndex(ItemStack var1) {
+		if(var1 != null) {
+			int var2 = var1.itemDamage & 15;
+			if(var2 > 0) {
+				return 144 + var2;
+			}
+		}
+
+		return this.getIconIndex();
 	}
 
 	public final boolean onItemUse(ItemStack var1, World var2, int var3, int var4, int var5, int var6) {
@@ -32,9 +44,10 @@ public final class ItemBed extends Item {
 				if(var10 <= 0 || var11 <= 0 || var10 >= var2.width - 1 || var11 >= var2.length - 1) {
 					return false;
 				} else if(canReplace(var2, var3, var4, var5) && canReplace(var2, var10, var4, var11) && var2.isBlockNormalCube(var3, var4 - 1, var5) && var2.isBlockNormalCube(var10, var4 - 1, var11)) {
-					var2.setBlockAndMetadataWithNotify(var3, var4, var5, Block.bed.blockID, var7);
-					if(var2.getBlockId(var3, var4, var5) == Block.bed.blockID) {
-						var2.setBlockAndMetadataWithNotify(var10, var4, var11, Block.bed.blockID, var7 | 8);
+					int var13 = BlockBed.getBlockIdForColor(var1.itemDamage);
+					var2.setBlockAndMetadataWithNotify(var3, var4, var5, var13, var7);
+					if(var2.getBlockId(var3, var4, var5) == var13) {
+						var2.setBlockAndMetadataWithNotify(var10, var4, var11, var13, var7 | 8);
 					}
 
 					StepSound var12 = Block.bed.stepSound;

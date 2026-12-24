@@ -45,6 +45,8 @@ public final class InbedevSaveManager {
 		public int score;
 		public final String worldDesc;
 		public String customName;
+		public final String worldSizeLabel;
+		public long playTimeTicks;
 		public final File folder;
 		public final File saveFile;
 		public final File screenshotFile;
@@ -52,17 +54,23 @@ public final class InbedevSaveManager {
 		public final String timestampLabel;
 
 		public DreamEntry(boolean var1, String var2, String var3, int var4, String var5, String var6, File var7, File var8, File var9, File var10, String var11) {
+			this(var1, var2, var3, var4, var5, var6, "", 0L, var7, var8, var9, var10, var11);
+		}
+
+		public DreamEntry(boolean var1, String var2, String var3, int var4, String var5, String var6, String var7, long var8, File var10, File var11, File var12, File var13, String var14) {
 			this.isWakingWorld = var1;
 			this.category = normalizeCategory(var2);
 			this.origin = var3;
 			this.score = var4 > 0 ? var4 : 1;
 			this.worldDesc = var5 != null ? var5 : "";
 			this.customName = var6 != null ? var6.trim() : "";
-			this.folder = var7;
-			this.saveFile = var8;
-			this.screenshotFile = var9;
-			this.metaFile = var10;
-			this.timestampLabel = var11;
+			this.worldSizeLabel = var7 != null ? var7.trim() : "";
+			this.playTimeTicks = var8 > 0L ? var8 : 0L;
+			this.folder = var10;
+			this.saveFile = var11;
+			this.screenshotFile = var12;
+			this.metaFile = var13;
+			this.timestampLabel = var14;
 		}
 
 		public boolean hasSaveFile() {
@@ -100,8 +108,14 @@ public final class InbedevSaveManager {
 		public final int score;
 		public final String worldDesc;
 		public final String customName;
+		public final String worldSizeLabel;
+		public long playTimeTicks;
 
 		public DreamLayer(File var1, File var2, String var3, String var4, int var5, String var6, String var7) {
+			this(var1, var2, var3, var4, var5, var6, var7, "", 0L);
+		}
+
+		public DreamLayer(File var1, File var2, String var3, String var4, int var5, String var6, String var7, String var8, long var9) {
 			this.folder = var1;
 			this.saveFile = var2;
 			this.category = normalizeCategory(var3);
@@ -109,6 +123,32 @@ public final class InbedevSaveManager {
 			this.score = var5 > 0 ? var5 : 1;
 			this.worldDesc = var6 != null ? var6 : "";
 			this.customName = var7 != null ? var7.trim() : "";
+			this.worldSizeLabel = var8 != null ? var8.trim() : "";
+			this.playTimeTicks = var9 > 0L ? var9 : 0L;
+		}
+	}
+
+	public static String formatWorldSize(World var0) {
+		return var0 != null ? var0.width + "x" + var0.length + "x" + var0.height : "";
+	}
+
+	public static String formatPlayTime(long var0) {
+		if(var0 < 60L) {
+			return "";
+		} else {
+			long var2 = var0 / 20L;
+			if(var2 < 60L) {
+				return "<1m";
+			} else {
+				long var4 = var2 / 60L;
+				if(var4 < 60L) {
+					return var4 + "m";
+				} else {
+					long var6 = var4 / 60L;
+					long var8 = var4 % 60L;
+					return var6 + "h " + (var8 < 10L ? "0" : "") + var8 + "m";
+				}
+			}
 		}
 	}
 
@@ -184,13 +224,47 @@ public final class InbedevSaveManager {
 		}
 	}
 
-	// Category roll: 50% Normal, 25% Sweet Dream, 25% Nightmare
-	public static String rollDreamCategory(Random var0) {
-		int var1 = var0.nextInt(4);
-		if(var1 == 2) {
+	// Returns which dream category a cloth color (0..15) biases toward, or null for balanced (Gray=14 or -1).
+	public static String getDreamBiasForBedColor(int var0) {
+		if(var0 == 0 || var0 == 1 || var0 == 10 || var0 == 13) {
+			return CATEGORY_NIGHTMARE;
+		} else if(var0 == 2 || var0 == 6 || var0 == 7 || var0 == 8 || var0 == 9 || var0 == 11 || var0 == 12 || var0 == 15) {
 			return CATEGORY_SWEET;
+		} else if(var0 == 3 || var0 == 4 || var0 == 5) {
+			return CATEGORY_NORMAL;
 		} else {
-			return var1 == 3 ? CATEGORY_NIGHTMARE : CATEGORY_NORMAL;
+			return null;
+		}
+	}
+
+	// Category roll: 50% Normal, 25% Sweet Dream, 25% Nightmare (neutral / Gray sheep bed)
+	public static String rollDreamCategory(Random var0) {
+		return rollDreamCategory(var0, -1);
+	}
+
+	// Bed-color-biased category roll:
+	// - Balanced (Gray / unspecified): 50% Normal, 25% Sweet, 25% Nightmare
+	// - Sweet-leaning (Yellow/Cyan/Capri/Ultramarine/Violet/Magenta/Rose/White): 55% Sweet, 35% Normal, 10% Nightmare
+	// - Nightmare-leaning (Red/Orange/Purple/Dark Gray): 55% Nightmare, 35% Normal, 10% Sweet
+	// - Normal/Woods-leaning (Chartreuse/Green/Spring Green): 70% Normal, 15% Sweet, 15% Nightmare
+	public static String rollDreamCategory(Random var0, int var1) {
+		String var2 = getDreamBiasForBedColor(var1);
+		if(var2 == null) {
+			int var3 = var0.nextInt(4);
+			if(var3 == 2) {
+				return CATEGORY_SWEET;
+			} else {
+				return var3 == 3 ? CATEGORY_NIGHTMARE : CATEGORY_NORMAL;
+			}
+		} else {
+			int var4 = var0.nextInt(20);
+			if(CATEGORY_SWEET.equals(var2)) {
+				return var4 < 11 ? CATEGORY_SWEET : (var4 < 18 ? CATEGORY_NORMAL : CATEGORY_NIGHTMARE);
+			} else if(CATEGORY_NIGHTMARE.equals(var2)) {
+				return var4 < 11 ? CATEGORY_NIGHTMARE : (var4 < 18 ? CATEGORY_NORMAL : CATEGORY_SWEET);
+			} else {
+				return var4 < 14 ? CATEGORY_NORMAL : (var4 < 17 ? CATEGORY_SWEET : CATEGORY_NIGHTMARE);
+			}
 		}
 	}
 
@@ -265,39 +339,51 @@ public final class InbedevSaveManager {
 	}
 
 	public static void writeDreamMeta(File var0, String var1, int var2, String var3) throws IOException {
-		writeDreamMeta(var0, var1, var2, var3, "", "");
+		writeDreamMeta(var0, var1, var2, var3, "", "", "", 0L);
 	}
 
 	public static void writeDreamMeta(File var0, String var1, int var2, String var3, String var4) throws IOException {
-		writeDreamMeta(var0, var1, var2, var3, var4, "");
+		writeDreamMeta(var0, var1, var2, var3, var4, "", "", 0L);
 	}
 
 	public static void writeDreamMeta(File var0, String var1, int var2, String var3, String var4, String var5) throws IOException {
+		writeDreamMeta(var0, var1, var2, var3, var4, var5, "", 0L);
+	}
+
+	public static void writeDreamMeta(File var0, String var1, int var2, String var3, String var4, String var5, String var6, long var7) throws IOException {
 		if(var0 != null) {
 			if(!var0.exists()) {
 				var0.mkdirs();
 			}
 
-			File var6 = new File(var0, DREAM_META_FILE_NAME + ".tmp");
-			File var7 = new File(var0, DREAM_META_FILE_NAME);
-			OutputStreamWriter var8 = new OutputStreamWriter(new FileOutputStream(var6), "UTF-8");
+			File var9 = new File(var0, DREAM_META_FILE_NAME + ".tmp");
+			File var10 = new File(var0, DREAM_META_FILE_NAME);
+			OutputStreamWriter var11 = new OutputStreamWriter(new FileOutputStream(var9), "UTF-8");
 
 			try {
-				var8.write("category=" + normalizeCategory(var1) + "\n");
-				var8.write("score=" + (var2 > 0 ? var2 : 1) + "\n");
-				var8.write("origin=" + (var3 != null && var3.length() > 0 ? var3 : ORIGIN_DREAM) + "\n");
+				var11.write("category=" + normalizeCategory(var1) + "\n");
+				var11.write("score=" + (var2 > 0 ? var2 : 1) + "\n");
+				var11.write("origin=" + (var3 != null && var3.length() > 0 ? var3 : ORIGIN_DREAM) + "\n");
 				if(var4 != null && var4.trim().length() > 0) {
-					var8.write("desc=" + var4.trim() + "\n");
+					var11.write("desc=" + var4.trim() + "\n");
 				}
 
 				if(var5 != null && var5.trim().length() > 0) {
-					var8.write("name=" + var5.trim() + "\n");
+					var11.write("name=" + var5.trim() + "\n");
+				}
+
+				if(var6 != null && var6.trim().length() > 0) {
+					var11.write("size=" + var6.trim() + "\n");
+				}
+
+				if(var7 > 0L) {
+					var11.write("playtime=" + var7 + "\n");
 				}
 			} finally {
-				var8.close();
+				var11.close();
 			}
 
-			replaceFileAtomically(var6, var7);
+			replaceFileAtomically(var9, var10);
 		}
 
 	}
@@ -312,7 +398,7 @@ public final class InbedevSaveManager {
 			var0.customName = var2;
 
 			try {
-				writeDreamMeta(var0.folder, var0.category, var0.score, var0.origin, var0.worldDesc, var0.customName);
+				writeDreamMeta(var0.folder, var0.category, var0.score, var0.origin, var0.worldDesc, var0.customName, var0.worldSizeLabel, var0.playTimeTicks);
 				return true;
 			} catch (IOException var4) {
 				var4.printStackTrace();
@@ -321,6 +407,26 @@ public final class InbedevSaveManager {
 		} else {
 			return false;
 		}
+	}
+
+	public static void updateDreamStatsForFolder(File var0, String var1, String var2, String var3, String var4, long var5) {
+		if(var0 != null) {
+			DreamEntry var7 = readDreamFolderEntry(var0, var2);
+			int var8 = var7 != null ? var7.score : 1;
+			String var9 = var7 != null ? var7.category : var1;
+			String var10 = var7 != null ? var7.origin : var2;
+			String var11 = var7 != null && var7.worldDesc.length() > 0 ? var7.worldDesc : var3;
+			String var12 = var7 != null ? var7.customName : "";
+			String var13 = var4 != null && var4.length() > 0 ? var4 : (var7 != null ? var7.worldSizeLabel : "");
+			long var14 = var7 != null ? Math.max(var7.playTimeTicks, var5) : Math.max(0L, var5);
+
+			try {
+				writeDreamMeta(var0, var9, var8, var10, var11, var12, var13, var14);
+			} catch (IOException var17) {
+				var17.printStackTrace();
+			}
+		}
+
 	}
 
 	public static boolean hasSeenFirstDreamTip(File var0) {
@@ -354,7 +460,7 @@ public final class InbedevSaveManager {
 			++var0.score;
 
 			try {
-				writeDreamMeta(var0.folder, var0.category, var0.score, var0.origin, var0.worldDesc, var0.customName);
+				writeDreamMeta(var0.folder, var0.category, var0.score, var0.origin, var0.worldDesc, var0.customName, var0.worldSizeLabel, var0.playTimeTicks);
 			} catch (IOException var2) {
 				var2.printStackTrace();
 			}
@@ -373,9 +479,11 @@ public final class InbedevSaveManager {
 			String var7 = var4 != null ? var4.origin : var2;
 			String var8 = var4 != null && var4.worldDesc.length() > 0 ? var4.worldDesc : var3;
 			String var9 = var4 != null ? var4.customName : "";
+			String var12 = var4 != null ? var4.worldSizeLabel : "";
+			long var13 = var4 != null ? var4.playTimeTicks : 0L;
 
 			try {
-				writeDreamMeta(var0, var6, var5, var7, var8, var9);
+				writeDreamMeta(var0, var6, var5, var7, var8, var9, var12, var13);
 			} catch (IOException var11) {
 				var11.printStackTrace();
 			}
@@ -400,28 +508,48 @@ public final class InbedevSaveManager {
 	}
 
 	public static List listDayDreamEntries(File var0) {
-		return listDayDreamEntries(var0, false);
+		return listDayDreamEntries(var0, false, (String)null);
 	}
 
-	public static List listDayDreamEntries(File var0, final boolean var1) {
+	public static List listDayDreamEntries(File var0, boolean var1) {
+		return listDayDreamEntries(var0, var1, (String)null);
+	}
+
+	public static List listDayDreamEntries(File var0, final boolean var1, String var2Filter) {
 		ArrayList var2 = new ArrayList();
 		if(var0 == null) {
 			return var2;
 		} else {
+			String var14 = var2Filter != null && var2Filter.trim().length() > 0 ? normalizeCategory(var2Filter) : null;
 			File var3 = new File(var0, SAVES_DIR_NAME);
-			// 1. Active waking island first
-			File var4 = new File(var3, SAVE_FILE_NAME);
-			File var5 = new File(var3, SCREENSHOT_FILE_NAME);
-			boolean var6 = var4.exists() && var4.isFile() && var4.length() > 0L;
-			boolean var7 = var5.exists() && var5.isFile() && var5.length() > 0L;
-			if(var6 || var7) {
-				File var8 = var7 ? var5 : null;
-				String var9 = var6 ? formatScreenshotLabel(var4) : (var7 ? formatScreenshotLabel(var5) : "");
-				var2.add(new DreamEntry(true, CATEGORY_NORMAL, ORIGIN_WAKING, 1, "", "", var3, var6 ? var4 : null, var8, (File)null, var9));
+			// 1. Active waking island first (only when showing All)
+			if(var14 == null) {
+				File var4 = new File(var3, SAVE_FILE_NAME);
+				File var5 = new File(var3, SCREENSHOT_FILE_NAME);
+				boolean var6 = var4.exists() && var4.isFile() && var4.length() > 0L;
+				boolean var7 = var5.exists() && var5.isFile() && var5.length() > 0L;
+				if(var6 || var7) {
+					File var8 = var7 ? var5 : null;
+					String var9 = var6 ? formatScreenshotLabel(var4) : (var7 ? formatScreenshotLabel(var5) : "");
+					var2.add(new DreamEntry(true, CATEGORY_NORMAL, ORIGIN_WAKING, 1, "", "", "256x256x64", 0L, var3, var6 ? var4 : null, var8, (File)null, var9));
+				}
 			}
 
-			// 2. All saved dreamable worlds (sorted by Recent or Most Dreamt)
+			// 2. All saved dreamable worlds (optionally filtered by category, sorted by Recent or Most Dreamt)
 			List var12 = listAllSavedDreamEntries(var0);
+			if(var14 != null) {
+				ArrayList var15 = new ArrayList();
+
+				for(int var16 = 0; var16 < var12.size(); ++var16) {
+					DreamEntry var17 = (DreamEntry)var12.get(var16);
+					if(var14.equals(var17.category)) {
+						var15.add(var17);
+					}
+				}
+
+				var12 = var15;
+			}
+
 			if(var1) {
 				Collections.sort(var12, new Comparator() {
 					public int compare(Object var1x, Object var2x) {
@@ -444,12 +572,14 @@ public final class InbedevSaveManager {
 
 			var2.addAll(var12);
 
-			// 3. Legacy v1.0.0 PNG-only memorials in previous-worlds/
-			List var10 = listPreviousWorldScreenshots(var0);
+			// 3. Legacy v1.0.0 PNG-only memorials in previous-worlds/ (only when showing All)
+			if(var14 == null) {
+				List var10 = listPreviousWorldScreenshots(var0);
 
-			for(int var11 = 0; var11 < var10.size(); ++var11) {
-				File var13 = (File)var10.get(var11);
-				var2.add(new DreamEntry(false, CATEGORY_NORMAL, ORIGIN_LEGACY, 1, "", "", var13.getParentFile(), (File)null, var13, (File)null, formatScreenshotLabel(var13)));
+				for(int var11 = 0; var11 < var10.size(); ++var11) {
+					File var13 = (File)var10.get(var11);
+					var2.add(new DreamEntry(false, CATEGORY_NORMAL, ORIGIN_LEGACY, 1, "", "", "", 0L, var13.getParentFile(), (File)null, var13, (File)null, formatScreenshotLabel(var13)));
+				}
 			}
 
 			return var2;
@@ -512,6 +642,8 @@ public final class InbedevSaveManager {
 			String var7 = var1;
 			String var15 = "";
 			String var16 = "";
+			String var17 = "";
+			long var18 = 0L;
 			File var8 = new File(var0, DREAM_META_FILE_NAME);
 			if(var8.exists() && var8.isFile()) {
 				try {
@@ -540,6 +672,16 @@ public final class InbedevSaveManager {
 									var15 = var13;
 								} else if("name".equals(var12)) {
 									var16 = var13;
+								} else if("size".equals(var12)) {
+									var17 = var13;
+								} else if("playtime".equals(var12)) {
+									try {
+										long var22 = Long.parseLong(var13);
+										if(var22 > 0L) {
+											var18 = var22;
+										}
+									} catch (NumberFormatException var20) {
+									}
 								}
 							}
 						}
@@ -550,7 +692,7 @@ public final class InbedevSaveManager {
 				}
 			}
 
-			return new DreamEntry(false, var5, var7, var6, var15, var16, var0, var3 ? var2 : null, var4, var8, formatFolderLabel(var0));
+			return new DreamEntry(false, var5, var7, var6, var15, var16, var17, var18, var0, var3 ? var2 : null, var4, var8, formatFolderLabel(var0));
 		}
 	}
 

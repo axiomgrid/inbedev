@@ -8,9 +8,16 @@ import net.minecraft.game.level.material.Material;
 
 public final class BlockBed extends Block {
 	public static final int[][] directionOffsets = new int[][]{{0, 1}, {-1, 0}, {0, -1}, {1, 0}};
+	private static final String[] COLOR_NAMES = new String[]{"Red", "Orange", "Yellow", "Chartreuse", "Green", "Spring Green", "Cyan", "Capri", "Ultramarine", "Violet", "Purple", "Magenta", "Rose", "Dark Gray", "Gray", "White"};
+	public final int clothColorIndex;
 
 	public BlockBed(int var1) {
+		this(var1, 0);
+	}
+
+	public BlockBed(int var1, int var2) {
 		super(var1, 134, Material.cloth);
+		this.clothColorIndex = var2 & 15;
 		this.setBlockBounds(0.0F, 0.0F, 0.0F, 1.0F, 9.0F / 16.0F, 1.0F);
 	}
 
@@ -78,6 +85,26 @@ public final class BlockBed extends Block {
 		return Item.bed.shiftedIndex;
 	}
 
+	protected final int damageDropped(int var1) {
+		return this.clothColorIndex;
+	}
+
+	public static boolean isBedBlock(int var0) {
+		return var0 >= 63 && var0 <= 78;
+	}
+
+	public static int getBedColorIndex(int var0) {
+		return isBedBlock(var0) ? var0 - 63 : -1;
+	}
+
+	public static int getBlockIdForColor(int var0) {
+		return 63 + (var0 & 15);
+	}
+
+	public static String getColorName(int var0) {
+		return var0 >= 0 && var0 < COLOR_NAMES.length ? COLOR_NAMES[var0] : "Gray";
+	}
+
 	public static int getDirectionFromMetadata(int var0) {
 		return var0 & 3;
 	}
@@ -91,14 +118,14 @@ public final class BlockBed extends Block {
 	}
 
 	public static void setBedOccupied(World var0, int var1, int var2, int var3, boolean var4) {
-		if(var0.getBlockId(var1, var2, var3) == Block.bed.blockID) {
+		if(isBedBlock(var0.getBlockId(var1, var2, var3))) {
 			int var5 = var0.getBlockMetadata(var1, var2, var3);
 			int var6 = var4 ? (var5 | 4) : (var5 & -5);
 			var0.setBlockMetadata(var1, var2, var3, var6);
 			int var7 = getDirectionFromMetadata(var5);
 			int var8 = isBlockHeadOfBed(var5) ? var1 - directionOffsets[var7][0] : var1 + directionOffsets[var7][0];
 			int var9 = isBlockHeadOfBed(var5) ? var3 - directionOffsets[var7][1] : var3 + directionOffsets[var7][1];
-			if(var0.getBlockId(var8, var2, var9) == Block.bed.blockID) {
+			if(isBedBlock(var0.getBlockId(var8, var2, var9))) {
 				int var10 = var0.getBlockMetadata(var8, var2, var9);
 				int var11 = var4 ? (var10 | 4) : (var10 & -5);
 				var0.setBlockMetadata(var8, var2, var9, var11);
@@ -158,7 +185,7 @@ public final class BlockBed extends Block {
 			return true;
 		} else {
 			Block var5 = Block.blocksList[var4];
-			return var5 != null && !var5.isOpaqueCube() && var5.blockID != Block.bed.blockID && var5.material != Material.lava && var5.material != Material.fire;
+			return var5 != null && !var5.isOpaqueCube() && !isBedBlock(var5.blockID) && var5.material != Material.lava && var5.material != Material.fire;
 		}
 	}
 }

@@ -268,8 +268,26 @@ def draw_terrain_beds(rows):
             set_px(rows, tx, ty, px, py, c)
 
 
-def draw_bed_item_icon(rows):
-    # Tile 45 (col 13, row 2) in gui/items.png - classic isometric 16x16 red bed sprite
+def sample_cloth_shades(trows, color_idx):
+    tile = 64 + (color_idx & 15)
+    tx, ty = tile & 15, tile >> 4
+    rs, gs, bs = 0, 0, 0
+    cnt = 0
+    for py in range(2, 14):
+        for px in range(2, 14):
+            o = (tx * 16 + px) * 4
+            row = trows[ty * 16 + py]
+            rs += row[o]
+            gs += row[o + 1]
+            bs += row[o + 2]
+            cnt += 1
+    r, g, b = rs // cnt, gs // cnt, bs // cnt
+    light = (min(255, int(r * 1.08)), min(255, int(g * 1.08)), min(255, int(b * 1.08)), 255)
+    mid = (max(0, int(r * 0.84)), max(0, int(g * 0.84)), max(0, int(b * 0.84)), 255)
+    return light, mid
+
+
+def draw_bed_item_icon_at(rows, tile_idx, blanket_light, blanket_mid):
     sprite = [
         "................",
         "................",
@@ -292,22 +310,33 @@ def draw_bed_item_icon(rows):
         ".": (0, 0, 0, 0),
         "o": OUTLINE,
         "O": WOOD_MID,
-        "R": RED_LIGHT,
+        "R": blanket_light,
         "W": WHITE_LIGHT,
     }
-    tx, ty = 45 & 15, 45 >> 4
-    clear_tile(rows, 45)
+    tx, ty = tile_idx & 15, tile_idx >> 4
+    clear_tile(rows, tile_idx)
     for py, line in enumerate(sprite):
         for px, ch in enumerate(line):
             c = palette[ch]
-            # Add subtle shading so it pops like classic Minecraft pixel art
             if ch == "R" and ((px + py) & 1) == 0:
-                c = RED_MID
+                c = blanket_mid
             elif ch == "W" and py >= 7:
                 c = WHITE_MID
             elif ch == "O" and py >= 12:
                 c = WOOD_DARK
             set_px(rows, tx, ty, px, py, c)
+
+
+def draw_bed_item_icon(rows, trows):
+    # Tile 45 (col 13, row 2): classic red bed icon (color 0)
+    draw_bed_item_icon_at(rows, 45, RED_LIGHT, RED_MID)
+    # Tiles 144..159 (row 9): all 16 Indev wool colors sampled directly from terrain.png tiles 64..79
+    for color_idx in range(16):
+        if color_idx == 0:
+            light, mid = RED_LIGHT, RED_MID
+        else:
+            light, mid = sample_cloth_shades(trows, color_idx)
+        draw_bed_item_icon_at(rows, 144 + color_idx, light, mid)
 
 
 def main():
@@ -324,7 +353,7 @@ def main():
     terrain_out = encode_png_rgba(tw, th, trows)
 
     iw, ih, irows = decode_png_rgba(items_raw)
-    draw_bed_item_icon(irows)
+    draw_bed_item_icon(irows, trows)
     items_out = encode_png_rgba(iw, ih, irows)
 
     for dest in ("resources/terrain.png", "workspace/minecraft/src/terrain.png", "workspace/minecraft/bin/terrain.png"):
