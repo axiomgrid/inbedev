@@ -13,6 +13,8 @@ public final class GuiPastWorlds extends GuiScreen {
 	private int currentIndex = 0;
 	private boolean sortByScore = false;
 	private int filterMode = 0; // 0=All, 1=Normal, 2=Sweet, 3=Nightmare
+	private boolean fullscreenMap = false;
+	private InbedevSaveManager.JournalStats journalStats = new InbedevSaveManager.JournalStats();
 	private boolean renaming = false;
 	private String renameBuffer = "";
 	private int cursorTicks = 0;
@@ -59,6 +61,7 @@ public final class GuiPastWorlds extends GuiScreen {
 
 	public final void initGui() {
 		this.controlList.clear();
+		this.journalStats = InbedevSaveManager.readJournalStats(this.mc.mcDataDir);
 		this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore, this.getFilterCategory());
 		if(this.currentIndex < 0) {
 			this.currentIndex = 0;
@@ -183,6 +186,37 @@ public final class GuiPastWorlds extends GuiScreen {
 		this.updateButtons();
 	}
 
+	protected final void handleMouseWheel(int var1) {
+		if(!this.renaming) {
+			if(var1 > 0 && this.currentIndex > 0) {
+				--this.currentIndex;
+				this.loadCurrentImage();
+				this.updateButtons();
+			} else if(var1 < 0 && this.currentIndex + 1 < this.entries.size()) {
+				++this.currentIndex;
+				this.loadCurrentImage();
+				this.updateButtons();
+			}
+		}
+
+	}
+
+	protected final void drawSlotInventory(int var1, int var2, int var3) {
+		if(var3 == 0) {
+			if(this.fullscreenMap) {
+				this.fullscreenMap = false;
+				return;
+			}
+
+			if(!this.renaming && this.currentTexture != null && var1 >= 12 && var1 <= this.width - 12 && var2 >= 30 && var2 <= this.height - 38) {
+				this.fullscreenMap = true;
+				return;
+			}
+		}
+
+		super.drawSlotInventory(var1, var2, var3);
+	}
+
 	protected final void keyTyped(char var1, int var2) {
 		if(this.renaming) {
 			if(var2 == Keyboard.KEY_ESCAPE) {
@@ -198,9 +232,24 @@ public final class GuiPastWorlds extends GuiScreen {
 				this.renameBuffer = this.renameBuffer + var1;
 			}
 
+		} else if(this.fullscreenMap) {
+			if(var2 == Keyboard.KEY_ESCAPE || var2 == Keyboard.KEY_F || var2 == Keyboard.KEY_Z) {
+				this.fullscreenMap = false;
+			} else if(var2 == Keyboard.KEY_LEFT && this.currentIndex > 0) {
+				--this.currentIndex;
+				this.loadCurrentImage();
+				this.updateButtons();
+			} else if(var2 == Keyboard.KEY_RIGHT && this.currentIndex + 1 < this.entries.size()) {
+				++this.currentIndex;
+				this.loadCurrentImage();
+				this.updateButtons();
+			}
+
 		} else {
 			if(var2 == Keyboard.KEY_ESCAPE) {
 				this.mc.displayGuiScreen(this.parent);
+			} else if((var2 == Keyboard.KEY_F || var2 == Keyboard.KEY_Z) && this.currentTexture != null) {
+				this.fullscreenMap = true;
 			} else if(var2 == Keyboard.KEY_LEFT && this.currentIndex > 0) {
 				--this.currentIndex;
 				this.loadCurrentImage();
@@ -300,9 +349,19 @@ public final class GuiPastWorlds extends GuiScreen {
 	}
 
 	public final void drawScreen(int var1, int var2, float var3) {
+		InbedevSaveManager.DreamEntry var4 = this.getCurrentEntry();
+		if(this.fullscreenMap && this.currentTexture != null && var4 != null) {
+			drawRect(0, 0, this.width, this.height, -16777216);
+			this.currentTexture.drawContain(4, 4, this.width - 8, this.height - 8);
+			this.drawDreamyVignette(4, 4, this.width - 8, this.height - 8);
+			String var16 = var4.customName != null && var4.customName.length() > 0 ? "\"" + var4.customName + "\" - " + var4.getDisplayCategory() : var4.getDisplayCategory();
+			drawCenteredString(this.fontRenderer, var16 + "  (Click / F / ESC to exit)", this.width / 2, this.height - 12, 12632256);
+			return;
+		}
+
+		this.fullscreenMap = false;
 		this.drawDefaultBackground();
 		drawCenteredString(this.fontRenderer, "Day Dreams", this.width / 2, 6, 16777215);
-		InbedevSaveManager.DreamEntry var4 = this.getCurrentEntry();
 		if(var4 == null) {
 			String var13 = this.filterMode == 1 ? "No normal dreams yet." : (this.filterMode == 2 ? "No sweet dreams yet." : (this.filterMode == 3 ? "No nightmares yet." : "No day dreams yet."));
 			drawCenteredString(this.fontRenderer, var13, this.width / 2, this.height / 2 - 4, 10526880);
@@ -319,7 +378,7 @@ public final class GuiPastWorlds extends GuiScreen {
 			}
 
 			if(!var4.isWakingWorld && !InbedevSaveManager.ORIGIN_LEGACY.equals(var4.origin)) {
-				var5 = var5 + " | Dreamt " + var4.score + "x";
+				var5 = var5 + (var4.score >= 3 ? " | Recurring " : " | Dreamt ") + var4.score + "x";
 			}
 
 			int var6 = 13421823;
@@ -365,6 +424,14 @@ public final class GuiPastWorlds extends GuiScreen {
 				String var15 = InbedevSaveManager.formatPlayTime(var4.playTimeTicks);
 				if(var15.length() > 0) {
 					var14 = var14.length() > 0 ? var14 + "  |  " + var15 : var15;
+				}
+
+				if(var4.isWakingWorld && this.journalStats != null && this.journalStats.deepestLayer > 0) {
+					String var17 = "Max Layer " + this.journalStats.deepestLayer;
+					if(this.journalStats.totalDreamVisits > 0) {
+						var17 = var17 + " (" + this.journalStats.totalDreamVisits + " visits)";
+					}
+					var14 = var14.length() > 0 ? var14 + "  |  " + var17 : var17;
 				}
 
 				if(var14.length() > 0) {

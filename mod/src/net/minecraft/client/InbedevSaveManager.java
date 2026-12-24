@@ -26,6 +26,7 @@ public final class InbedevSaveManager {
 	public static final String DREAM_SAVE_FILE_NAME = "world.mclevel";
 	public static final String DREAM_MAP_FILE_NAME = "map.png";
 	public static final String DREAM_META_FILE_NAME = "meta.txt";
+	public static final String WAKING_META_FILE_NAME = "waking_meta.txt";
 	public static final String FIRST_DREAM_MARKER_NAME = "first_dream_seen";
 	public static final String LEGACY_ARCHIVE_DIR_NAME = "archive";
 	public static final String HISTORY_DIR_NAME = "previous-worlds";
@@ -37,6 +38,126 @@ public final class InbedevSaveManager {
 	public static final String ORIGIN_WAKING = "waking";
 	public static final String ORIGIN_DREAM = "dream";
 	public static final String ORIGIN_LEGACY = "legacy";
+
+	public static final class JournalStats {
+		public long wakingPlayTimeTicks = 0L;
+		public int deepestLayer = 0;
+		public int totalDreamVisits = 0;
+		public int lastBedColor = -1;
+	}
+
+	public static JournalStats readJournalStats(File var0) {
+		JournalStats var1 = new JournalStats();
+		if(var0 == null) {
+			return var1;
+		} else {
+			File var2 = new File(new File(var0, SAVES_DIR_NAME), WAKING_META_FILE_NAME);
+			if(var2.exists() && var2.isFile()) {
+				try {
+					BufferedReader var3 = new BufferedReader(new InputStreamReader(new FileInputStream(var2), "UTF-8"));
+
+					try {
+						String var4;
+						while((var4 = var3.readLine()) != null) {
+							int var5 = var4.indexOf(61);
+							if(var5 > 0) {
+								String var6 = var4.substring(0, var5).trim().toLowerCase();
+								String var7 = var4.substring(var5 + 1).trim();
+
+								try {
+									if("playtime".equals(var6)) {
+										long var8 = Long.parseLong(var7);
+										if(var8 > 0L) {
+											var1.wakingPlayTimeTicks = var8;
+										}
+									} else if("deepest_layer".equals(var6)) {
+										int var10 = Integer.parseInt(var7);
+										if(var10 > 0) {
+											var1.deepestLayer = var10;
+										}
+									} else if("dream_visits".equals(var6)) {
+										int var11 = Integer.parseInt(var7);
+										if(var11 > 0) {
+											var1.totalDreamVisits = var11;
+										}
+									} else if("last_bed_color".equals(var6)) {
+										int var12 = Integer.parseInt(var7);
+										if(var12 >= -1 && var12 < 16) {
+											var1.lastBedColor = var12;
+										}
+									}
+								} catch (NumberFormatException var14) {
+								}
+							}
+						}
+					} finally {
+						var3.close();
+					}
+				} catch (IOException var16) {
+				}
+			}
+
+			return var1;
+		}
+	}
+
+	public static void writeJournalStats(File var0, JournalStats var1) {
+		if(var0 != null && var1 != null) {
+			try {
+				File var2 = getSavesRoot(var0);
+				File var3 = new File(var2, WAKING_META_FILE_NAME + ".tmp");
+				File var4 = new File(var2, WAKING_META_FILE_NAME);
+				OutputStreamWriter var5 = new OutputStreamWriter(new FileOutputStream(var3), "UTF-8");
+
+				try {
+					var5.write("playtime=" + Math.max(0L, var1.wakingPlayTimeTicks) + "\n");
+					var5.write("deepest_layer=" + Math.max(0, var1.deepestLayer) + "\n");
+					var5.write("dream_visits=" + Math.max(0, var1.totalDreamVisits) + "\n");
+					var5.write("last_bed_color=" + var1.lastBedColor + "\n");
+				} finally {
+					var5.close();
+				}
+
+				replaceFileAtomically(var3, var4);
+			} catch (IOException var9) {
+				var9.printStackTrace();
+			}
+		}
+
+	}
+
+	public static void recordWakingPlayTime(File var0, long var1) {
+		if(var0 != null && var1 > 0L) {
+			JournalStats var3 = readJournalStats(var0);
+			var3.wakingPlayTimeTicks += var1;
+			writeJournalStats(var0, var3);
+		}
+
+	}
+
+	public static void recordDreamVisit(File var0, int var1) {
+		if(var0 != null && var1 > 0) {
+			JournalStats var2 = readJournalStats(var0);
+			++var2.totalDreamVisits;
+			if(var1 > var2.deepestLayer) {
+				var2.deepestLayer = var1;
+			}
+
+			writeJournalStats(var0, var2);
+		}
+
+	}
+
+	public static void recordPreferredBedColor(File var0, int var1) {
+		if(var0 != null && var1 >= 0 && var1 < 16) {
+			JournalStats var2 = readJournalStats(var0);
+			if(var2.lastBedColor != var1) {
+				var2.lastBedColor = var1;
+				writeJournalStats(var0, var2);
+			}
+		}
+
+	}
 
 	public static final class DreamEntry {
 		public final boolean isWakingWorld;
@@ -531,7 +652,8 @@ public final class InbedevSaveManager {
 				if(var6 || var7) {
 					File var8 = var7 ? var5 : null;
 					String var9 = var6 ? formatScreenshotLabel(var4) : (var7 ? formatScreenshotLabel(var5) : "");
-					var2.add(new DreamEntry(true, CATEGORY_NORMAL, ORIGIN_WAKING, 1, "", "", "256x256x64", 0L, var3, var6 ? var4 : null, var8, (File)null, var9));
+					JournalStats var18 = readJournalStats(var0);
+					var2.add(new DreamEntry(true, CATEGORY_NORMAL, ORIGIN_WAKING, 1, "", "", "256x256x64", var18.wakingPlayTimeTicks, var3, var6 ? var4 : null, var8, (File)null, var9));
 				}
 			}
 
@@ -867,7 +989,7 @@ public final class InbedevSaveManager {
 			for(int var8 = 0; var8 < var7.length; ++var8) {
 				File var9 = var7[var8];
 				String var10 = var9.getName();
-				if(!var9.equals(var4) && !var10.equals(SCREENSHOT_FILE_NAME) && !var10.equals(DREAMS_DIR_NAME) && !var10.equals(FIRST_DREAM_MARKER_NAME) && !var10.equals(LEGACY_ARCHIVE_DIR_NAME) && !var10.equals(HISTORY_DIR_NAME)) {
+				if(!var9.equals(var4) && !var10.equals(SCREENSHOT_FILE_NAME) && !var10.equals(WAKING_META_FILE_NAME) && !var10.equals(DREAMS_DIR_NAME) && !var10.equals(FIRST_DREAM_MARKER_NAME) && !var10.equals(LEGACY_ARCHIVE_DIR_NAME) && !var10.equals(HISTORY_DIR_NAME)) {
 					deleteRecursive(var9);
 				}
 			}

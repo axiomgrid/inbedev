@@ -513,6 +513,40 @@ public class InbedevSelfTest {
 			List filteredNight = InbedevSaveManager.listDayDreamEntries(tempGameDir, false, InbedevSaveManager.CATEGORY_NIGHTMARE);
 			check(filteredNight.size() == 0, "Day Dreams Nightmare filter returns 0 Nightmares");
 			System.out.println("[PASS] 16-color wool beds, dyeing, dream color biasing, category filter, & dream stats");
+
+			// 12. v1.0.5: Dream sound pitch scaling, lifetime waking journal stats, remembered bed color, & smooth lie-down ease
+			net.minecraft.client.sound.SoundManager sm = new net.minecraft.client.sound.SoundManager();
+			sm.setDreamAtmosphere(0);
+			check(Math.abs(sm.getDreamPitchScale() - 1.0F) < 0.001F, "Waking pitch scale is 1.0");
+			sm.setDreamAtmosphere(1);
+			check(Math.abs(sm.getDreamPitchScale() - 0.95F) < 0.001F, "Normal Dream pitch scale is 0.95");
+			sm.setDreamAtmosphere(2);
+			check(Math.abs(sm.getDreamPitchScale() - 1.10F) < 0.001F, "Sweet Dream pitch scale is 1.10");
+			sm.setDreamAtmosphere(3);
+			check(Math.abs(sm.getDreamPitchScale() - 0.84F) < 0.001F, "Nightmare pitch scale is 0.84");
+
+			InbedevSaveManager.recordWakingPlayTime(tempGameDir, 3600L);
+			InbedevSaveManager.recordDreamVisit(tempGameDir, 1);
+			InbedevSaveManager.recordDreamVisit(tempGameDir, 4);
+			InbedevSaveManager.recordDreamVisit(tempGameDir, 2);
+			InbedevSaveManager.recordPreferredBedColor(tempGameDir, 2);
+			InbedevSaveManager.saveSingleWorld(tempGameDir, w, new LevelLoader((IProgressUpdate)null) {});
+			InbedevSaveManager.JournalStats js = InbedevSaveManager.readJournalStats(tempGameDir);
+			check(js.wakingPlayTimeTicks == 3600L && js.deepestLayer == 4 && js.totalDreamVisits == 3 && js.lastBedColor == 2, "waking_meta.txt persists playtime, deepestLayer, visits, & lastBedColor across saveSingleWorld");
+			List wakeDayDreams = InbedevSaveManager.listDayDreamEntries(tempGameDir);
+			check(((InbedevSaveManager.DreamEntry)wakeDayDreams.get(0)).playTimeTicks == 3600L, "Waking Island Day Dream card loads waking playtime");
+
+			// Verify smooth lie-down camera ease from standing (~bedY+1.52) down to pillow (bedY+0.75) over 10 ticks
+			w.worldTime = 15600;
+			player.setPositionAndRotation(18.5F, 12.62F, 14.5F, 0.0F, 0.0F);
+			Block.coloredBeds[2].blockActivated(w, 18, 11, 16, player);
+			check(player.isPlayerSleeping() && player.posY > 12.4F, "Sleep starts near standing eye height before easing down");
+			for(int t = 0; t < 10; ++t) {
+				player.onLivingUpdate();
+			}
+			check(Math.abs(player.posY - 11.75F) < 0.01F, "After 10 ticks camera eased smoothly onto pillow height");
+			player.wakeUpPlayer(true, false);
+			System.out.println("[PASS] Dream pitch scaling, lifetime waking journal stats, preferred bed color, & smooth lie-down ease");
 		} finally {
 			deleteRecursive(tempGameDir);
 		}

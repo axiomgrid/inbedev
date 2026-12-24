@@ -153,7 +153,7 @@
 +		drawCenteredString(this.fontRenderer, var5, this.width / 2, this.height / 4 + 72, 14737632);
  		String var16 = "Copyright Mojang Specifications. Do not distribute.";
  		drawString(this.fontRenderer, var16, this.width - this.fontRenderer.getStringWidth(var16) - 2, this.height - 10, 16777215);
-+		drawString(this.fontRenderer, "Minecraft Inbedev v1.0.4 (in-20100223)", 2, 2, 16777215);
++		drawString(this.fontRenderer, "Minecraft Inbedev v1.0.5 (in-20100223)", 2, 2, 16777215);
  		long var7 = Runtime.getRuntime().maxMemory();
  		long var9 = Runtime.getRuntime().totalMemory();
  		long var11 = Runtime.getRuntime().freeMemory();
@@ -205,7 +205,7 @@
  import org.lwjgl.BufferUtils;
  import org.lwjgl.LWJGLException;
  import org.lwjgl.Sys;
-@@ -101,6 +109,17 @@
+@@ -101,6 +109,18 @@
  	public boolean inventoryScreen;
  	private int prevFrameTime;
  	public boolean inGameHasFocus;
@@ -217,13 +217,14 @@
 +	public int transitionFadeRGB = 0;
 +	private int lastSleptBedColor = -1;
 +	private int dreamSessionTicks = 0;
++	private int wakingSessionTicks = 0;
 +	private File pendingIsometricFile = null;
 +	private World pendingIsometricWorld = null;
 +	private int pendingIsometricDelay = 0;
  
  	public Minecraft(Canvas var1, MinecraftApplet var2, int var3, int var4, boolean var5) {
  		new ModelBiped(0.0F);
-@@ -137,8 +156,9 @@
+@@ -137,8 +157,9 @@
  
  			if(var1 == null && this.theWorld == null) {
  				var1 = new GuiMainMenu();
@@ -235,15 +236,17 @@
  			}
  
  			this.currentScreen = (GuiScreen)var1;
-@@ -156,6 +176,7 @@
+@@ -156,6 +177,9 @@
  	}
  
  	public final void shutdownMinecraftApplet() {
++		this.flushCurrentDreamPlayTime();
++		this.flushWakingPlayTime();
 +		this.worldPreloader.shutdown();
  		try {
  			if(this.downloadResourcesThread != null) {
  				this.downloadResourcesThread.closeMinecraft();
-@@ -188,7 +209,7 @@
+@@ -188,7 +212,7 @@
  				Display.setDisplayMode(new DisplayMode(this.displayWidth, this.displayHeight));
  			}
  
@@ -252,7 +255,7 @@
  
  			IntBuffer var24;
  			try {
-@@ -245,27 +266,32 @@
+@@ -245,27 +269,32 @@
  			this.glCapabilities = new OpenGlCapsChecker();
  			String var3 = "minecraft";
  			String var26 = System.getProperty("user.home", ".");
@@ -304,17 +307,35 @@
  			}
  
  			if(!var27.exists() && !var27.mkdirs()) {
-@@ -293,6 +319,9 @@
+@@ -293,6 +322,13 @@
  				var31.generate(8, 8, 8, new byte[512], new byte[512]);
  				this.setLevel(var31);
  			} else if(this.theWorld == null) {
 +				this.worldPreloader.start();
++				InbedevSaveManager.JournalStats var33 = InbedevSaveManager.readJournalStats(this.mcDataDir);
++				if(var33.lastBedColor >= 0) {
++					this.worldPreloader.setNextDownBedColor(var33.lastBedColor);
++				}
 +				this.worldPreloader.requestWakingWorld();
 +				this.worldPreloader.requestDreamSlots();
  				this.displayGuiScreen(new GuiMainMenu());
  			}
  
-@@ -582,8 +611,28 @@
+@@ -502,6 +538,13 @@
+ 						int var18 = var15;
+ 						var5 = this.theWorld;
+ 						if(var9.getItem().onItemUse(var9, var5, var10, var3, var13, var18)) {
++							if(var9.itemID == Item.bed.shiftedIndex) {
++								int var19 = var9.itemDamage & 15;
++								InbedevSaveManager.recordPreferredBedColor(this.mcDataDir, var19);
++								if(this.worldPreloader != null) {
++									this.worldPreloader.setNextDownBedColor(var19);
++								}
++							}
+ 							this.entityRenderer.itemRenderer.equippedItemRender();
+ 						}
+ 
+@@ -582,8 +625,28 @@
  			this.renderEngine.updateDynamicTextures();
  		}
  
@@ -345,7 +366,7 @@
  		}
  
  		if(this.currentScreen == null || this.currentScreen.allowUserInput) {
-@@ -639,6 +688,10 @@
+@@ -639,6 +702,10 @@
  
  									if(var2 == Block.bedrock.blockID) {
  										var2 = Block.stone.blockID;
@@ -356,7 +377,15 @@
  									}
  
  									this.thePlayer.inventory.getFirstEmptyStack(var2);
-@@ -780,14 +833,24 @@
+@@ -701,6 +768,7 @@
+ 									this.currentScreen.handleKeyboardInput();
+ 								} else {
+ 									if(Keyboard.getEventKey() == Keyboard.KEY_ESCAPE) {
++										this.flushWakingPlayTime();
+ 										this.displayInGameMenu();
+ 									}
+ 
+@@ -780,14 +848,26 @@
  
  			if(!this.isGamePaused) {
  				this.theWorld.updateEntities();
@@ -370,18 +399,20 @@
  				this.theWorld.tick();
 +				if(this.isInDream()) {
 +					++this.dreamSessionTicks;
++				} else {
++					++this.wakingSessionTicks;
 +				}
  			}
  
  			if(!this.isGamePaused) {
  				this.theWorld.randomDisplayUpdates((int)this.thePlayer.posX, (int)this.thePlayer.posY, (int)this.thePlayer.posZ);
-+				if(this.thePlayer != null && this.theWorld.dreamAtmosphere >= 2 && this.effectRenderer != null) {
-+					this.effectRenderer.spawnDreamAmbientParticles(this.theWorld.dreamAtmosphere, this.thePlayer.posX, this.thePlayer.posY, this.thePlayer.posZ);
++				if(this.thePlayer != null && this.theWorld.dreamAtmosphere >= 1 && this.effectRenderer != null) {
++					this.effectRenderer.spawnDreamAmbientParticles(this.theWorld.dreamAtmosphere, this.getCurrentDreamScore(), this.thePlayer.posX, this.thePlayer.posY, this.thePlayer.posZ);
 +				}
  			}
  
  			if(!this.isGamePaused) {
-@@ -797,29 +860,437 @@
+@@ -797,29 +877,481 @@
  
  	}
  
@@ -391,6 +422,19 @@
 +
 +	public final int getDreamDepth() {
 +		return this.dreamStack.size();
++	}
++
++	public final int getCurrentDreamScore() {
++		if(this.dreamStack.isEmpty()) {
++			return 1;
++		} else {
++			InbedevSaveManager.DreamLayer var1 = (InbedevSaveManager.DreamLayer)this.dreamStack.get(this.dreamStack.size() - 1);
++			return var1 != null && var1.score > 0 ? var1.score : 1;
++		}
++	}
++
++	public final int getSleepingBedColor() {
++		return this.lastSleptBedColor;
 +	}
 +
 +	public final String getCurrentDreamLabel() {
@@ -415,8 +459,19 @@
 +
 +	public final void onPlayerStartSleeping(int var1) {
 +		this.lastSleptBedColor = var1;
++		if(var1 >= 0 && this.mcDataDir != null) {
++			InbedevSaveManager.recordPreferredBedColor(this.mcDataDir, var1);
++		}
 +		if(this.worldPreloader != null) {
 +			this.worldPreloader.setNextDownBedColor(var1);
++		}
++
++	}
++
++	private void flushWakingPlayTime() {
++		if(this.wakingSessionTicks > 0 && this.mcDataDir != null) {
++			InbedevSaveManager.recordWakingPlayTime(this.mcDataDir, (long)this.wakingSessionTicks);
++			this.wakingSessionTicks = 0;
 +		}
 +
 +	}
@@ -475,12 +530,16 @@
 +	public final void generateLevel(int var1, int var2, int var3, int var4, String var5Name) {
 +		this.dreamStack.clear();
 +		this.dreamSessionTicks = 0;
++		this.wakingSessionTicks = 0;
 +		this.worldPreloader.setActiveDreamFolder((File)null);
 +		this.worldPreloader.setUpTargetFile((File)null);
 +		World var7 = this.worldPreloader.takeWakingWorld(true);
 +		var7.name = var5Name != null && var5Name.trim().length() > 0 ? var5Name.trim() : "Inbedev World";
 +		var7.saveFolderName = InbedevSaveManager.SAVES_DIR_NAME;
 +		var7.dreamAtmosphere = 0;
++		if(this.sndManager != null) {
++			this.sndManager.setDreamAtmosphere(0);
++		}
  		this.setLevel(var7);
 +		this.triggerTransitionFade(0, 12);
 +		this.saveCurrentWorld(false, "Craft a bed (3 wool over 3 planks) to sleep and save.", true);
@@ -490,6 +549,7 @@
 +
 +	public final void saveCurrentWorldOnWakeUp() {
 +		if(!this.isInDream()) {
++			this.flushWakingPlayTime();
 +			int var1 = this.lastSleptBedColor;
 +			this.lastSleptBedColor = -1;
 +			this.saveCurrentWorld(false, (String)null, false);
@@ -612,7 +672,11 @@
 +
 +			this.triggerTransitionFade(15267583, 16);
 +			if(this.sndManager != null) {
-+				this.sndManager.playSoundFX("random.splash", 0.25F, 1.8F);
++				this.sndManager.playSoundFX("random.splash", 0.7F, 1.8F);
++			}
++
++			if(this.effectRenderer != null && this.thePlayer != null) {
++				this.effectRenderer.spawnWakingEchoBurst(var1, this.thePlayer.posX, this.thePlayer.posY, this.thePlayer.posZ);
 +			}
 +
 +			if(this.ingameGUI != null) {
@@ -621,7 +685,11 @@
 +		} else if(InbedevSaveManager.CATEGORY_NIGHTMARE.equals(var1)) {
 +			this.triggerTransitionFade(7015700, 16);
 +			if(this.sndManager != null) {
-+				this.sndManager.playSoundFX("random.hurt", 0.85F, 0.72F);
++				this.sndManager.playSoundFX("random.hurt", 1.0F, 0.72F);
++			}
++
++			if(this.effectRenderer != null && this.thePlayer != null) {
++				this.effectRenderer.spawnWakingEchoBurst(var1, this.thePlayer.posX, this.thePlayer.posY, this.thePlayer.posZ);
 +			}
 +
 +			if(this.ingameGUI != null) {
@@ -652,6 +720,9 @@
 +
 +	private void applyLoadedWorld(World var1, boolean var2, int var3) {
 +		var1.dreamAtmosphere = var3;
++		if(this.sndManager != null) {
++			this.sndManager.setDreamAtmosphere(var3);
++		}
 +		if(var2) {
 +			var1.saveFolderName = InbedevSaveManager.SAVES_DIR_NAME;
 +			if(var1.name == null || var1.name.trim().length() == 0) {
@@ -685,6 +756,7 @@
 +						this.wakeUpOneDreamLayer();
 +					}
 +				} else if(InbedevSaveManager.hasWorldSave(this.mcDataDir) && this.loadCurrentWorld()) {
++					this.flushWakingPlayTime();
 +					this.displayGuiScreen((GuiScreen)null);
 +					this.setIngameFocus();
 +					this.triggerTransitionFade(3803658, 10);
@@ -780,6 +852,9 @@
 +			}
 +		}
 +
++		// Record lifetime dream journal stats (deepest layer & total visits)
++		InbedevSaveManager.recordDreamVisit(this.mcDataDir, this.getDreamDepth());
++
 +		// Gentle one-time dream controls tip on the player's very first dream
 +		if(!InbedevSaveManager.hasSeenFirstDreamTip(this.mcDataDir)) {
 +			InbedevSaveManager.markFirstDreamTipSeen(this.mcDataDir);
@@ -840,7 +915,7 @@
  	}
  
  	public final void setLevel(World var1) {
-@@ -827,15 +1298,7 @@
+@@ -827,15 +1359,7 @@
  			this.theWorld.setLevel();
  		}
  
@@ -857,7 +932,7 @@
  
  		if(var1 != null) {
  			var1.load();
-@@ -873,7 +1336,5 @@
+@@ -873,7 +1397,5 @@
  				this.textureLavaFX.textureId = var4;
  			}
  		}
@@ -915,65 +990,141 @@
  	}
 --- a/net/minecraft/client/effect/EffectRenderer.java
 +++ b/net/minecraft/client/effect/EffectRenderer.java
-@@ -156,6 +156,68 @@
+@@ -156,6 +156,144 @@
  		}
  	}
  
 +	public final void spawnDreamAmbientParticles(int var1, float var2, float var3, float var4) {
++		this.spawnDreamAmbientParticles(var1, 1, var2, var3, var4);
++	}
++
++	public final void spawnDreamAmbientParticles(int var1, int var2Score, float var2, float var3, float var4) {
 +		if(this.worldObj != null) {
-+			if(var1 == 3) {
-+				// Nightmare: drifting dark crimson-ash wisps & glowing floating embers
-+				if(this.rand.nextInt(3) == 0) {
-+					float var5 = var2 + (this.rand.nextFloat() - 0.5F) * 24.0F;
-+					float var6 = var3 + this.rand.nextFloat() * 8.0F - 2.0F;
-+					float var7 = var4 + (this.rand.nextFloat() - 0.5F) * 24.0F;
-+					if(this.worldObj.getBlockId((int)var5, (int)var6, (int)var7) == 0) {
-+						EntitySmokeFX var8 = new EntitySmokeFX(this.worldObj, var5, var6, var7, 0.7F);
-+						var8.particleRed = 0.24F + this.rand.nextFloat() * 0.12F;
-+						var8.particleGreen = 0.08F + this.rand.nextFloat() * 0.06F;
-+						var8.particleBlue = 0.08F + this.rand.nextFloat() * 0.06F;
-+						this.addEffect(var8);
-+					}
-+				}
++			// High-score recurring dreams (3x+, 5x+) gently intensify ambient particles
++			int var17 = var2Score >= 5 ? 3 : (var2Score >= 3 ? 2 : 1);
 +
-+				if(this.rand.nextInt(4) == 0) {
-+					float var9 = var2 + (this.rand.nextFloat() - 0.5F) * 22.0F;
-+					float var10 = var3 + this.rand.nextFloat() * 7.0F - 1.5F;
-+					float var11 = var4 + (this.rand.nextFloat() - 0.5F) * 22.0F;
-+					if(this.worldObj.getBlockId((int)var9, (int)var10, (int)var11) == 0) {
-+						EntityFlameFX var12 = new EntityFlameFX(this.worldObj, var9, var10, var11);
-+						var12.motionY1 = 0.015F + this.rand.nextFloat() * 0.015F;
-+						var12.particleScale *= 0.7F;
-+						this.addEffect(var12);
-+					}
-+				}
-+			} else if(var1 == 2) {
-+				// Sweet Dream: gentle floating sunlit pollen & sky-pastel light motes
-+				if(this.rand.nextInt(2) == 0) {
-+					float var13 = var2 + (this.rand.nextFloat() - 0.5F) * 22.0F;
-+					float var14 = var3 + this.rand.nextFloat() * 7.0F - 1.5F;
-+					float var15 = var4 + (this.rand.nextFloat() - 0.5F) * 22.0F;
-+					if(this.worldObj.getBlockId((int)var13, (int)var14, (int)var15) == 0) {
-+						EntityFX var16 = new EntityFX(this.worldObj, var13, var14, var15, 0.0F, 0.0F, 0.0F);
-+						var16.particleTextureIndex = this.rand.nextBoolean() ? 48 : 32;
-+						var16.particleScale = 0.35F + this.rand.nextFloat() * 0.35F;
-+						var16.particleGravity = -0.015F;
-+						var16.motionX1 = (this.rand.nextFloat() - 0.5F) * 0.02F;
-+						var16.motionY1 = 0.008F + this.rand.nextFloat() * 0.014F;
-+						var16.motionZ1 = (this.rand.nextFloat() - 0.5F) * 0.02F;
-+						var16.particleMaxAge = 35 + this.rand.nextInt(35);
-+						var16.noClip = true;
-+						if(this.rand.nextBoolean()) {
-+							var16.particleRed = 1.0F;
-+							var16.particleGreen = 0.96F;
-+							var16.particleBlue = 0.72F;
-+						} else {
-+							var16.particleRed = 0.80F;
-+							var16.particleGreen = 0.96F;
-+							var16.particleBlue = 1.0F;
++			for(int var18 = 0; var18 < var17; ++var18) {
++				if(var1 == 3) {
++					// Nightmare: drifting dark crimson-ash wisps & glowing floating embers
++					if(this.rand.nextInt(3) == 0) {
++						float var5 = var2 + (this.rand.nextFloat() - 0.5F) * 24.0F;
++						float var6 = var3 + this.rand.nextFloat() * 8.0F - 2.0F;
++						float var7 = var4 + (this.rand.nextFloat() - 0.5F) * 24.0F;
++						if(this.worldObj.getBlockId((int)var5, (int)var6, (int)var7) == 0) {
++							EntitySmokeFX var8 = new EntitySmokeFX(this.worldObj, var5, var6, var7, 0.7F);
++							var8.particleRed = 0.24F + this.rand.nextFloat() * 0.12F;
++							var8.particleGreen = 0.08F + this.rand.nextFloat() * 0.06F;
++							var8.particleBlue = 0.08F + this.rand.nextFloat() * 0.06F;
++							this.addEffect(var8);
 +						}
++					}
 +
-+						this.addEffect(var16);
++					if(this.rand.nextInt(4) == 0) {
++						float var9 = var2 + (this.rand.nextFloat() - 0.5F) * 22.0F;
++						float var10 = var3 + this.rand.nextFloat() * 7.0F - 1.5F;
++						float var11 = var4 + (this.rand.nextFloat() - 0.5F) * 22.0F;
++						if(this.worldObj.getBlockId((int)var9, (int)var10, (int)var11) == 0) {
++							EntityFlameFX var12 = new EntityFlameFX(this.worldObj, var9, var10, var11);
++							var12.motionY1 = 0.015F + this.rand.nextFloat() * 0.015F;
++							var12.particleScale *= 0.7F;
++							this.addEffect(var12);
++						}
++					}
++				} else if(var1 == 2) {
++					// Sweet Dream: gentle floating sunlit pollen & sky-pastel light motes
++					if(this.rand.nextInt(2) == 0) {
++						float var13 = var2 + (this.rand.nextFloat() - 0.5F) * 22.0F;
++						float var14 = var3 + this.rand.nextFloat() * 7.0F - 1.5F;
++						float var15 = var4 + (this.rand.nextFloat() - 0.5F) * 22.0F;
++						if(this.worldObj.getBlockId((int)var13, (int)var14, (int)var15) == 0) {
++							EntityFX var16 = new EntityFX(this.worldObj, var13, var14, var15, 0.0F, 0.0F, 0.0F);
++							var16.particleTextureIndex = this.rand.nextBoolean() ? 48 : 32;
++							var16.particleScale = 0.35F + this.rand.nextFloat() * 0.35F;
++							var16.particleGravity = -0.015F;
++							var16.motionX1 = (this.rand.nextFloat() - 0.5F) * 0.02F;
++							var16.motionY1 = 0.008F + this.rand.nextFloat() * 0.014F;
++							var16.motionZ1 = (this.rand.nextFloat() - 0.5F) * 0.02F;
++							var16.particleMaxAge = 35 + this.rand.nextInt(35);
++							var16.noClip = true;
++							if(this.rand.nextBoolean()) {
++								var16.particleRed = 1.0F;
++								var16.particleGreen = 0.96F;
++								var16.particleBlue = 0.72F;
++							} else {
++								var16.particleRed = 0.80F;
++								var16.particleGreen = 0.96F;
++								var16.particleBlue = 1.0F;
++							}
++
++							this.addEffect(var16);
++						}
++					}
++				} else if(var1 == 1) {
++					// Normal Dream: occasional faint silver starlight / twilight dust motes
++					if(this.rand.nextInt(5) == 0) {
++						float var19 = var2 + (this.rand.nextFloat() - 0.5F) * 22.0F;
++						float var20 = var3 + this.rand.nextFloat() * 7.0F - 1.0F;
++						float var21 = var4 + (this.rand.nextFloat() - 0.5F) * 22.0F;
++						if(this.worldObj.getBlockId((int)var19, (int)var20, (int)var21) == 0) {
++							EntityFX var22 = new EntityFX(this.worldObj, var19, var20, var21, 0.0F, 0.0F, 0.0F);
++							var22.particleTextureIndex = 32;
++							var22.particleScale = 0.28F + this.rand.nextFloat() * 0.25F;
++							var22.particleGravity = -0.008F;
++							var22.motionX1 = (this.rand.nextFloat() - 0.5F) * 0.014F;
++							var22.motionY1 = 0.005F + this.rand.nextFloat() * 0.01F;
++							var22.motionZ1 = (this.rand.nextFloat() - 0.5F) * 0.014F;
++							var22.particleMaxAge = 30 + this.rand.nextInt(30);
++							var22.noClip = true;
++							var22.particleRed = 0.86F;
++							var22.particleGreen = 0.88F;
++							var22.particleBlue = 1.0F;
++							this.addEffect(var22);
++						}
++					}
++				}
++			}
++		}
++
++	}
++
++	public final void spawnWakingEchoBurst(String var1, float var2, float var3, float var4) {
++		if(this.worldObj != null) {
++			if("sweet".equals(var1)) {
++				for(int var5 = 0; var5 < 18; ++var5) {
++					float var6 = var2 + (this.rand.nextFloat() - 0.5F) * 3.0F;
++					float var7 = var3 + this.rand.nextFloat() * 1.6F - 0.4F;
++					float var8 = var4 + (this.rand.nextFloat() - 0.5F) * 3.0F;
++					EntityFX var9 = new EntityFX(this.worldObj, var6, var7, var8, 0.0F, 0.0F, 0.0F);
++					var9.particleTextureIndex = this.rand.nextBoolean() ? 48 : 32;
++					var9.particleScale = 0.45F + this.rand.nextFloat() * 0.4F;
++					var9.particleGravity = -0.02F;
++					var9.motionX1 = (this.rand.nextFloat() - 0.5F) * 0.06F;
++					var9.motionY1 = 0.02F + this.rand.nextFloat() * 0.03F;
++					var9.motionZ1 = (this.rand.nextFloat() - 0.5F) * 0.06F;
++					var9.particleMaxAge = 28 + this.rand.nextInt(24);
++					var9.noClip = true;
++					var9.particleRed = 1.0F;
++					var9.particleGreen = 0.96F;
++					var9.particleBlue = this.rand.nextBoolean() ? 0.68F : 0.96F;
++					this.addEffect(var9);
++				}
++			} else if("nightmare".equals(var1)) {
++				for(int var10 = 0; var10 < 14; ++var10) {
++					float var11 = var2 + (this.rand.nextFloat() - 0.5F) * 3.0F;
++					float var12 = var3 + this.rand.nextFloat() * 1.4F - 0.4F;
++					float var13 = var4 + (this.rand.nextFloat() - 0.5F) * 3.0F;
++					if(var10 % 2 == 0) {
++						EntitySmokeFX var14 = new EntitySmokeFX(this.worldObj, var11, var12, var13, 0.85F);
++						var14.particleRed = 0.30F;
++						var14.particleGreen = 0.08F;
++						var14.particleBlue = 0.08F;
++						this.addEffect(var14);
++					} else {
++						EntityFlameFX var15 = new EntityFlameFX(this.worldObj, var11, var12, var13);
++						var15.motionX1 = (this.rand.nextFloat() - 0.5F) * 0.05F;
++						var15.motionY1 = 0.02F + this.rand.nextFloat() * 0.025F;
++						var15.motionZ1 = (this.rand.nextFloat() - 0.5F) * 0.05F;
++						this.addEffect(var15);
 +					}
 +				}
 +			}
@@ -1078,10 +1229,48 @@
  
 --- a/net/minecraft/client/gui/GuiIngame.java
 +++ b/net/minecraft/client/gui/GuiIngame.java
-@@ -29,6 +29,18 @@
+@@ -4,12 +4,15 @@
+ import java.util.List;
+ import java.util.Random;
+ import net.minecraft.client.ChatLine;
++import net.minecraft.client.InbedevSaveManager;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.RenderHelper;
+ import net.minecraft.client.player.EntityPlayerSP;
+ import net.minecraft.client.render.entity.RenderItem;
+ import net.minecraft.game.entity.player.InventoryPlayer;
++import net.minecraft.game.item.Item;
+ import net.minecraft.game.item.ItemStack;
++import net.minecraft.game.level.block.BlockBed;
+ import org.lwjgl.opengl.GL11;
+ 
+ public final class GuiIngame extends Gui {
+@@ -18,6 +21,11 @@
+ 	private Random rand = new Random();
+ 	private Minecraft mc;
+ 	private int updateCounter = 0;
++	private int lastHotbarSlot = -1;
++	private int lastBedColorShown = -2;
++	private int bedLabelTicks = 0;
++	private String bedLabelText = null;
++	private int bedLabelColor = 16777215;
+ 
+ 	public GuiIngame(Minecraft var1) {
+ 		this.mc = var1;
+@@ -29,6 +37,28 @@
  		int var19 = var2.getScaledHeight();
  		FontRenderer var4 = this.mc.fontRenderer;
  		this.mc.entityRenderer.setupOverlayRendering();
++		if(this.bedLabelTicks > 0 && this.bedLabelText != null) {
++			int var40 = this.bedLabelTicks < 10 ? this.bedLabelTicks * 25 : 255;
++			if(var40 > 12) {
++				GL11.glEnable(GL11.GL_BLEND);
++				GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
++				drawCenteredString(var4, this.bedLabelText, var3 / 2, var19 - 52, var40 << 24 | this.bedLabelColor);
++				GL11.glDisable(GL11.GL_BLEND);
++			}
++		}
++
 +		if(this.mc.thePlayer != null && this.mc.isInDream() && this.mc.thePlayer.dreamEdgeTicks > 0) {
 +			float var31 = (float)this.mc.thePlayer.dreamEdgeTicks / 50.0F;
 +			if(var31 > 1.0F) {
@@ -1097,18 +1286,18 @@
  		GL11.glBindTexture(GL11.GL_TEXTURE_2D, this.mc.renderEngine.getTexture("/gui/gui.png"));
  		GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
  		GL11.glEnable(GL11.GL_BLEND);
-@@ -150,8 +162,9 @@
+@@ -150,8 +180,9 @@
  
  		RenderHelper.disableStandardItemLighting();
  		GL11.glDisable(GL11.GL_NORMALIZE);
-+		String var30 = "Minecraft Inbedev v1.0.4";
++		String var30 = "Minecraft Inbedev v1.0.5";
  		if(this.mc.options.showFPS) {
 -			var4.drawStringWithShadow("Minecraft Indev (" + this.mc.debug + ")", 2, 2, 16777215);
 +			var4.drawStringWithShadow(var30 + " (" + this.mc.debug + ")", 2, 2, 16777215);
  			Minecraft var23 = this.mc;
  			var4.drawStringWithShadow(var23.renderGlobal.getDebugInfoRenders(), 2, 12, 16777215);
  			var23 = this.mc;
-@@ -167,13 +180,36 @@
+@@ -167,13 +198,46 @@
  			var18 = "Allocated memory: " + var27 * 100L / var24 + "% (" + var27 / 1024L / 1024L + "MB)";
  			drawString(var4, var18, var3 - var4.getStringWidth(var18) - 2, 12, 14737632);
  		} else {
@@ -1123,6 +1312,16 @@
 +			ChatLine var29 = (ChatLine)this.chatMessageList.get(var12);
 +			if(var29.updateCounter < 200 && var29.message != null) {
 +				var4.drawStringWithShadow(var29.message, 2, var19 - 48 - var12 * 10, 16777215);
++			}
++		}
++
++		if(this.bedLabelTicks > 0 && this.bedLabelText != null) {
++			int var40 = this.bedLabelTicks < 10 ? this.bedLabelTicks * 25 : 255;
++			if(var40 > 12) {
++				GL11.glEnable(GL11.GL_BLEND);
++				GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
++				drawCenteredString(var4, this.bedLabelText, var3 / 2, var19 - 52, var40 << 24 | this.bedLabelColor);
++				GL11.glDisable(GL11.GL_BLEND);
 +			}
 +		}
 +
@@ -1149,7 +1348,48 @@
  			}
  		}
  
-@@ -187,4 +223,13 @@
+@@ -181,10 +245,54 @@
+ 
+ 	public final void addChatMessage() {
+ 		++this.updateCounter;
++		if(this.bedLabelTicks > 0) {
++			--this.bedLabelTicks;
++		}
++
++		if(this.mc != null && this.mc.thePlayer != null && this.mc.thePlayer.inventory != null) {
++			InventoryPlayer var2 = this.mc.thePlayer.inventory;
++			int var3 = var2.currentItem;
++			ItemStack var4 = var3 >= 0 && var3 < var2.mainInventory.length ? var2.mainInventory[var3] : null;
++			if(var4 != null && var4.itemID == Item.bed.shiftedIndex) {
++				int var5 = var4.itemDamage & 15;
++				if(var3 != this.lastHotbarSlot || var5 != this.lastBedColorShown) {
++					this.lastHotbarSlot = var3;
++					this.lastBedColorShown = var5;
++					String var6 = InbedevSaveManager.getDreamBiasForBedColor(var5);
++					String var7 = "Balanced";
++					this.bedLabelColor = 14737632;
++					if(InbedevSaveManager.CATEGORY_SWEET.equals(var6)) {
++						var7 = "Sweet";
++						this.bedLabelColor = 16777045;
++					} else if(InbedevSaveManager.CATEGORY_NIGHTMARE.equals(var6)) {
++						var7 = "Nightmare";
++						this.bedLabelColor = 16744576;
++					} else if(InbedevSaveManager.CATEGORY_NORMAL.equals(var6)) {
++						var7 = "Normal/Woods";
++						this.bedLabelColor = 11206570;
++					}
++
++					this.bedLabelText = BlockBed.getColorName(var5) + " Bed (" + var7 + ")";
++					this.bedLabelTicks = 45;
++				}
++			} else {
++				this.lastHotbarSlot = var3;
++				this.lastBedColorShown = -2;
++			}
++		}
+ 
+ 		for(int var1 = 0; var1 < this.chatMessageList.size(); ++var1) {
+ 			++((ChatLine)this.chatMessageList.get(var1)).updateCounter;
  		}
  
  	}
@@ -1271,7 +1511,7 @@
 +			drawCenteredString(this.fontRenderer, "Sleep in a bed (anytime): Save dream & go 1 layer deeper.", var5, var6 + 110, 14737632);
 +			drawCenteredString(this.fontRenderer, "Die (or fall into void): Wake up 1 shallower layer.", var5, var6 + 122, 14737632);
 +			drawCenteredString(this.fontRenderer, "Cross past border (2.5s): Drift sideways on same layer.", var5, var6 + 134, 14737632);
-+			drawCenteredString(this.fontRenderer, "Day Dreams: Filter, sort, rename, view stats, & open .mclevel.", var5, var6 + 150, 10526880);
++			drawCenteredString(this.fontRenderer, "Day Dreams: Scroll/Click to zoom, filter, sort, rename, & stats.", var5, var6 + 150, 10526880);
 +		} else if(this.mc != null && this.mc.isInDream()) {
 +			String var4 = "Dream Layer " + this.mc.getDreamDepth() + " - " + this.mc.getCurrentDreamLabel();
 +			drawCenteredString(this.fontRenderer, var4, this.width / 2, 40, 11184895);
@@ -1514,6 +1754,24 @@
  		super.drawScreen(var1, var2, var3);
  	}
  }
+--- a/net/minecraft/client/gui/GuiScreen.java
++++ b/net/minecraft/client/gui/GuiScreen.java
+@@ -59,7 +59,15 @@
+ 	public void initGui() {
+ 	}
+ 
++	protected void handleMouseWheel(int var1) {
++	}
++
+ 	public final void handleMouseInput() {
++		int var3 = Mouse.getEventDWheel();
++		if(var3 != 0) {
++			this.handleMouseWheel(var3);
++		}
++
+ 		if(Mouse.getEventButtonState()) {
+ 			int var1 = Mouse.getEventX() * this.width / this.mc.displayWidth;
+ 			int var2 = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1;
 --- a/net/minecraft/client/player/EntityPlayerSP.java
 +++ b/net/minecraft/client/player/EntityPlayerSP.java
 @@ -5,6 +5,8 @@
@@ -2316,6 +2574,55 @@
  			if(var1.deathTime > 0) {
  				var3 = ((float)var1.deathTime + var6 - 1.0F) / 20.0F * 1.6F;
  				var3 = MathHelper.sqrt_float(var3);
+--- a/net/minecraft/client/sound/SoundManager.java
++++ b/net/minecraft/client/sound/SoundManager.java
+@@ -17,6 +17,24 @@
+ 	private int latestSoundID = 0;
+ 	private GameSettings options;
+ 	private boolean loaded = false;
++	private float dreamPitchScale = 1.0F;
++
++	public final void setDreamAtmosphere(int var1) {
++		if(var1 == 3) {
++			this.dreamPitchScale = 0.84F;
++		} else if(var1 == 2) {
++			this.dreamPitchScale = 1.10F;
++		} else if(var1 == 1) {
++			this.dreamPitchScale = 0.95F;
++		} else {
++			this.dreamPitchScale = 1.0F;
++		}
++
++	}
++
++	public final float getDreamPitchScale() {
++		return this.dreamPitchScale;
++	}
+ 
+ 	public final void loadSoundSettings(GameSettings var1) {
+ 		this.options = var1;
+@@ -118,7 +136,7 @@
+ 				}
+ 
+ 				this.sndSystem.newSource(var5 > 1.0F, var7, var9.soundUrl, var9.soundName, false, var2, var3, var4, 2, var8);
+-				this.sndSystem.setPitch(var7, var6);
++				this.sndSystem.setPitch(var7, var6 * this.dreamPitchScale);
+ 				if(var5 > 1.0F) {
+ 					var5 = 1.0F;
+ 				}
+@@ -137,8 +155,10 @@
+ 				this.latestSoundID = (this.latestSoundID + 1) % 256;
+ 				String var5 = "sound_" + this.latestSoundID;
+ 				this.sndSystem.newSource(false, var5, var4.soundUrl, var4.soundName, false, 0.0F, 0.0F, 0.0F, 0, 0.0F);
+-				this.sndSystem.setPitch(var5, 1.0F);
+-				this.sndSystem.setVolume(var5, 0.25F);
++				float var6 = var3 > 0.1F ? var3 : 1.0F;
++				float var7 = var2 > 0.0F ? Math.min(1.0F, var2 * 0.25F) : 0.25F;
++				this.sndSystem.setPitch(var5, var6);
++				this.sndSystem.setVolume(var5, var7);
+ 				this.sndSystem.play(var5);
+ 			}
+ 
 --- a/net/minecraft/game/entity/player/EntityPlayer.java
 +++ b/net/minecraft/game/entity/player/EntityPlayer.java
 @@ -13,8 +13,10 @@
@@ -2355,7 +2662,7 @@
  	}
  
  	public void onLivingUpdate() {
-@@ -66,6 +80,64 @@
+@@ -66,6 +80,75 @@
  		}
  
  		this.prevCameraYaw = this.cameraYaw;
@@ -2406,6 +2713,17 @@
 +			}
 +
 +			++this.sleepTimer;
++			// Smoothly ease camera down onto the pillow over the first 10 ticks
++			float var10 = (float)this.bedY + 12.0F / 16.0F;
++			this.prevPosY = this.lastTickPosY = this.posY;
++			if(this.sleepTimer <= 10) {
++				float var11 = (float)this.sleepTimer / 10.0F;
++				float var12 = 1.0F - (1.0F - var11) * (1.0F - var11);
++				this.posY = (float)this.bedY + 1.52F + (var10 - ((float)this.bedY + 1.52F)) * var12;
++			} else {
++				this.posY = var10;
++			}
++
 +			if((!this.canSleepAnytime() && !this.worldObj.isNighttime()) || this.sleepTimer >= 100) {
 +				if(!this.canSleepAnytime()) {
 +					this.worldObj.setTimeToMorning();
@@ -2420,7 +2738,7 @@
  		super.onLivingUpdate();
  		float var1 = MathHelper.sqrt_float(this.motionX * this.motionX + this.motionZ * this.motionZ);
  		float var2 = (float)Math.atan((double)(-this.motionY * 0.2F)) * 15.0F;
-@@ -96,6 +168,10 @@
+@@ -96,6 +179,10 @@
  	}
  
  	public final void onDeath(Entity var1) {
@@ -2431,7 +2749,7 @@
  		this.setSize(0.2F, 0.2F);
  		this.setPosition(this.posX, this.posY, this.posZ);
  		this.motionY = 0.1F;
-@@ -211,6 +287,10 @@
+@@ -211,6 +298,10 @@
  				if(var2 == 0) {
  					return false;
  				} else {
@@ -2442,7 +2760,7 @@
  					return super.attackEntityFrom(var1, var2);
  				}
  			}
-@@ -219,4 +299,158 @@
+@@ -219,4 +310,158 @@
  
  	public void displayGUIFurnace(TileEntityFurnace var1) {
  	}
@@ -2499,7 +2817,7 @@
 +					this.setSize(0.2F, 0.2F);
 +					this.yOffset = 0.2F;
 +					float var8 = (float)var1 + 0.5F;
-+					float var9 = (float)var2 + 12.0F / 16.0F;
++					float var9 = (float)var2 + 1.52F;
 +					float var10 = (float)var3 + 0.5F;
 +					float var13 = 0.0F;
 +					if(var12 == 0) {

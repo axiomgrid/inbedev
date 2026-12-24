@@ -488,15 +488,32 @@ public final class InbedevWorldPreloader {
 		World var11 = var7.generate(var6, var8, var9, var10);
 		var11.name = var5;
 		var11.saveFolderName = InbedevSaveManager.DREAMS_DIR_NAME;
+		// Guard against rare findSpawn() fallback (ySpawn == height + 100) so dreams never drop players 100 blocks to death
+		if(var11.ySpawn >= var11.height - 2 || var11.ySpawn < 3) {
+			int var16 = var11.width / 2;
+			int var17 = var11.length / 2;
+			int var18 = Math.max(var11.waterLevel + 2, Math.min(var11.height - 6, var11.groundLevel + 4));
+			for(int var19 = var16 - 3; var19 <= var16 + 3; ++var19) {
+				for(int var20 = var17 - 3; var20 <= var17 + 3; ++var20) {
+					var11.setBlock(var19, var18 - 2, var20, Block.planks.blockID);
+					for(int var21 = var18 - 1; var21 <= var18 + 2; ++var21) {
+						var11.setBlock(var19, var21, var20, 0);
+					}
+				}
+			}
+			var11.xSpawn = var16;
+			var11.ySpawn = var18;
+			var11.zSpawn = var17;
+		}
 		// Place a theme-colored bed inside the starter house (Red in Hell/Nightmare, Yellow in Paradise/Sweet, Gray in Normal/Woods)
 		int var15 = var4 == 1 ? Block.bed.blockID : (var4 == 2 ? BlockBed.getBlockIdForColor(2) : BlockBed.getBlockIdForColor(14));
 		int var12 = var11.xSpawn + 2;
 		int var13 = var11.ySpawn - 1;
 		int var14 = var11.zSpawn + 1;
 		if(var12 > 1 && var12 < var11.width - 2 && var13 > 1 && var13 < var11.height - 2 && var14 > 1 && var14 + 1 < var11.length - 2) {
-			var11.setBlockWithNotify(var12, var13, var14, var15);
+			var11.setBlock(var12, var13, var14, var15);
 			var11.setBlockMetadata(var12, var13, var14, 0);
-			var11.setBlockWithNotify(var12, var13, var14 + 1, var15);
+			var11.setBlock(var12, var13, var14 + 1, var15);
 			var11.setBlockMetadata(var12, var13, var14 + 1, 8);
 		}
 

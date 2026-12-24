@@ -1,5 +1,6 @@
 package net.minecraft.client.gui;
 
+import net.minecraft.client.InbedevSaveManager;
 import org.lwjgl.input.Keyboard;
 
 public final class GuiSleep extends GuiScreen {
@@ -47,7 +48,17 @@ public final class GuiSleep extends GuiScreen {
 				var4 = 1.0F;
 			}
 
-			int var5 = (int)(var4 * 245.0F) << 24;
+			int var7 = 0;
+			String var8 = InbedevSaveManager.getDreamBiasForBedColor(this.mc.getSleepingBedColor());
+			if(InbedevSaveManager.CATEGORY_SWEET.equals(var8)) {
+				var7 = 2826764;
+			} else if(InbedevSaveManager.CATEGORY_NIGHTMARE.equals(var8)) {
+				var7 = 2623498;
+			} else if(InbedevSaveManager.CATEGORY_NORMAL.equals(var8)) {
+				var7 = 727574;
+			}
+
+			int var5 = (int)(var4 * 245.0F) << 24 | var7;
 			drawRect(0, 0, this.width, this.height, var5);
 			String var6 = this.mc.isInDream() ? "Descending to Dream Layer " + (this.mc.getDreamDepth() + 1) + "..." : "Falling asleep...";
 			drawCenteredString(this.fontRenderer, var6, this.width / 2, this.height - 60, 16777215);
