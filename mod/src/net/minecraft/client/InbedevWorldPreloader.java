@@ -33,9 +33,10 @@ public final class InbedevWorldPreloader {
 		public final String origin;
 		public final int score;
 		public final String worldDesc;
+		public final String customName;
 		public final boolean isBrandNew;
 
-		public PreloadedDream(World var1, File var2, File var3, String var4, String var5, int var6, String var7, boolean var8) {
+		public PreloadedDream(World var1, File var2, File var3, String var4, String var5, int var6, String var7, String var8, boolean var9) {
 			this.world = var1;
 			this.folder = var2;
 			this.saveFile = var3;
@@ -43,7 +44,8 @@ public final class InbedevWorldPreloader {
 			this.origin = var5;
 			this.score = var6 > 0 ? var6 : 1;
 			this.worldDesc = var7 != null ? var7 : "";
-			this.isBrandNew = var8;
+			this.customName = var8 != null ? var8.trim() : "";
+			this.isBrandNew = var9;
 		}
 	}
 
@@ -64,6 +66,7 @@ public final class InbedevWorldPreloader {
 	private File readyUpLoadedFile = null;
 
 	private boolean dreamSlotsDesired = false;
+	private File activeDreamFolder = null;
 	private int downEpoch = 0;
 	private PreloadedDream readyDownDream = null;
 	private int sidewaysEpoch = 0;
@@ -143,6 +146,25 @@ public final class InbedevWorldPreloader {
 	public final void requestDreamSlots() {
 		synchronized(this.lock) {
 			this.dreamSlotsDesired = true;
+			this.lock.notifyAll();
+		}
+	}
+
+	public final void setActiveDreamFolder(File var1) {
+		synchronized(this.lock) {
+			this.activeDreamFolder = var1;
+			if(var1 != null) {
+				if(this.readyDownDream != null && var1.equals(this.readyDownDream.folder)) {
+					this.readyDownDream = null;
+					++this.downEpoch;
+				}
+
+				if(this.readySidewaysDream != null && var1.equals(this.readySidewaysDream.folder)) {
+					this.readySidewaysDream = null;
+					++this.sidewaysEpoch;
+				}
+			}
+
 			this.lock.notifyAll();
 		}
 	}
@@ -366,21 +388,40 @@ public final class InbedevWorldPreloader {
 
 	public final PreloadedDream buildNextDream() {
 		File var1 = this.mc != null ? this.mc.mcDataDir : null;
+		File var9;
+		synchronized(this.lock) {
+			var9 = this.activeDreamFolder;
+		}
+
 		String var2 = InbedevSaveManager.rollDreamCategory(this.rand);
 		String var3 = InbedevSaveManager.getCategoryLabel(var2);
 		List var4 = InbedevSaveManager.listDreamableEntriesByCategory(var1, var2);
+		// Avoid re-entering the exact dream folder the player is currently standing in
+		if(var9 != null && !var4.isEmpty()) {
+			java.util.ArrayList var10 = new java.util.ArrayList();
+
+			for(int var12 = 0; var12 < var4.size(); ++var12) {
+				InbedevSaveManager.DreamEntry var13 = (InbedevSaveManager.DreamEntry)var4.get(var12);
+				if(!var9.equals(var13.folder)) {
+					var10.add(var13);
+				}
+			}
+
+			var4 = var10;
+		}
+
 		InbedevSaveManager.DreamEntry var5 = InbedevSaveManager.pickWeightedDreamOrNew(var4, this.rand);
 		if(var5 != null && var5.hasSaveFile()) {
 			World var6 = this.loadWorldFileSilent(var5.saveFile);
 			if(var6 != null) {
-				return new PreloadedDream(var6, var5.folder, var5.saveFile, var5.category, var5.origin, var5.score, var5.worldDesc, false);
+				return new PreloadedDream(var6, var5.folder, var5.saveFile, var5.category, var5.origin, var5.score, var5.worldDesc, var5.customName, false);
 			}
 		}
 
 		int[] var11 = InbedevSaveManager.rollDreamWorldParams(var2, this.rand);
 		String var7 = InbedevSaveManager.formatDreamWorldDesc(var11[0], var11[1], var11[2], var11[3]);
 		World var8 = this.generateDreamWorldSilent(var11[0], var11[1], var11[2], var11[3], var3);
-		return new PreloadedDream(var8, (File)null, (File)null, var2, InbedevSaveManager.ORIGIN_DREAM, 1, var7, true);
+		return new PreloadedDream(var8, (File)null, (File)null, var2, InbedevSaveManager.ORIGIN_DREAM, 1, var7, "", true);
 	}
 
 	public final World generateDreamWorldSilent(int var1, int var2, int var3, int var4, String var5) {

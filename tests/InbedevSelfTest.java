@@ -435,7 +435,35 @@ public class InbedevSelfTest {
 			World preGen = preloader.generateDreamWorldSilent(2, 0, 0, 1, "Nightmare");
 			check(preGen != null && preGen.width == 128 && preGen.length == 128 && preGen.height == 64 && preGen.skyBrightness == 7, "Silent preloader generates Floating Hell Small dream");
 			check(preGen.getBlockId(preGen.xSpawn + 2, preGen.ySpawn - 1, preGen.zSpawn + 1) == Block.bed.blockID, "Preloaded dream has bed placed inside starter house");
-			System.out.println("[PASS] Uniform dream types, weighted scoring, Day Dreams, Paradise sleep, & silent preloader");
+
+			// 10. v1.0.3: Custom dream naming, Day Dreams sorting by score, reversed Normal Dream sun arc, & first-dream tip marker
+			check(InbedevSaveManager.renameDreamEntry(sweetEntry, "Sky Garden"), "renameDreamEntry succeeded");
+			int scoreAfterRename = InbedevSaveManager.incrementDreamScoreForFolder(sweetEntry.folder, sweetEntry.category, sweetEntry.origin, sweetEntry.worldDesc);
+			check(scoreAfterRename == 3, "incrementDreamScoreForFolder increments score from 2 to 3");
+			List sortedByScore = InbedevSaveManager.listDayDreamEntries(tempGameDir, true);
+			check(((InbedevSaveManager.DreamEntry)sortedByScore.get(0)).isWakingWorld, "Sorted Day Dreams keeps Waking Island first");
+			InbedevSaveManager.DreamEntry topDream = (InbedevSaveManager.DreamEntry)sortedByScore.get(1);
+			InbedevSaveManager.DreamEntry secondDream = (InbedevSaveManager.DreamEntry)sortedByScore.get(2);
+			check(topDream.score == 4 && secondDream.score == 3, "Day Dreams sorted descending by dream count (got " + topDream.score + ", " + secondDream.score + ")");
+			check("Sky Garden".equals(secondDream.customName), "Custom dream name preserved across score increment");
+
+			// Reversed celestial angle in Normal Dream (dreamAtmosphere == 1)
+			World normalDreamWorld = createFlatTestWorld();
+			normalDreamWorld.worldTime = 6000;
+			normalDreamWorld.dreamAtmosphere = 0;
+			float wakeAngle = normalDreamWorld.getCelestialAngle(0.0F);
+			int wakeSky = normalDreamWorld.getSkyBrightness();
+			normalDreamWorld.dreamAtmosphere = 1;
+			float dreamAngle = normalDreamWorld.getCelestialAngle(0.0F);
+			int dreamSky = normalDreamWorld.getSkyBrightness();
+			check(Math.abs(dreamAngle + wakeAngle) < 0.0001F && dreamSky == wakeSky, "Normal Dream reverses sun arc while preserving sky brightness");
+
+			// First-dream tip marker persists across saveSingleWorld
+			check(!InbedevSaveManager.hasSeenFirstDreamTip(tempGameDir), "First-dream tip starts unseen");
+			InbedevSaveManager.markFirstDreamTipSeen(tempGameDir);
+			InbedevSaveManager.saveSingleWorld(tempGameDir, w, new LevelLoader((IProgressUpdate)null) {});
+			check(InbedevSaveManager.hasSeenFirstDreamTip(tempGameDir), "First-dream tip marker preserved across saveSingleWorld");
+			System.out.println("[PASS] Uniform dream types, naming, sorting, atmosphere cues, onboarding marker, & silent preloader");
 		} finally {
 			deleteRecursive(tempGameDir);
 		}

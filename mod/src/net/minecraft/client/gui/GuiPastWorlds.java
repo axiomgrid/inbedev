@@ -11,9 +11,16 @@ public final class GuiPastWorlds extends GuiScreen {
 	private GuiScreen parent;
 	private List entries = new ArrayList();
 	private int currentIndex = 0;
+	private boolean sortByScore = false;
+	private boolean renaming = false;
+	private String renameBuffer = "";
+	private int cursorTicks = 0;
+	private int refreshCounter = 0;
 	private InbedevTexture currentTexture = null;
 	private String statusMessage = null;
 	private int statusTicks = 0;
+	private GuiButton btnSort;
+	private GuiButton btnRename;
 	private GuiButton btnPrev;
 	private GuiButton btnOpenSave;
 	private GuiButton btnDone;
@@ -30,7 +37,7 @@ public final class GuiPastWorlds extends GuiScreen {
 
 	public final void initGui() {
 		this.controlList.clear();
-		this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir);
+		this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore);
 		if(this.currentIndex < 0) {
 			this.currentIndex = 0;
 		}
@@ -39,11 +46,15 @@ public final class GuiPastWorlds extends GuiScreen {
 			this.currentIndex = Math.max(0, this.entries.size() - 1);
 		}
 
+		this.btnSort = new GuiButton(6, 8, 6, 88, 20, this.sortByScore ? "Sort: Dreamt" : "Sort: Recent");
+		this.btnRename = new GuiButton(7, this.width - 74, 6, 66, 20, "Rename");
 		int var1 = this.height - 28;
 		this.btnPrev = new GuiButton(1, this.width / 2 - 170, var1, 68, 20, "< Prev");
 		this.btnOpenSave = new GuiButton(5, this.width / 2 - 98, var1, 104, 20, "Open .mclevel");
 		this.btnDone = new GuiButton(0, this.width / 2 + 10, var1, 88, 20, "Done");
 		this.btnNext = new GuiButton(2, this.width / 2 + 102, var1, 68, 20, "Next >");
+		this.controlList.add(this.btnSort);
+		this.controlList.add(this.btnRename);
 		this.controlList.add(this.btnPrev);
 		this.controlList.add(this.btnOpenSave);
 		this.controlList.add(this.btnDone);
@@ -57,10 +68,16 @@ public final class GuiPastWorlds extends GuiScreen {
 	}
 
 	private void updateButtons() {
-		this.btnPrev.enabled = this.currentIndex > 0;
-		this.btnNext.enabled = this.currentIndex + 1 < this.entries.size();
+		this.btnSort.displayString = this.sortByScore ? "Sort: Dreamt" : "Sort: Recent";
+		this.btnSort.enabled = !this.renaming && this.entries.size() > 1;
+		this.btnPrev.enabled = !this.renaming && this.currentIndex > 0;
+		this.btnNext.enabled = !this.renaming && this.currentIndex + 1 < this.entries.size();
 		InbedevSaveManager.DreamEntry var1 = this.getCurrentEntry();
-		if(var1 == null) {
+		boolean var2 = var1 != null && !var1.isWakingWorld && !InbedevSaveManager.ORIGIN_LEGACY.equals(var1.origin) && var1.folder != null;
+		this.btnRename.displayString = this.renaming ? "Save Name" : "Rename";
+		this.btnRename.enabled = var2;
+		this.btnDone.displayString = this.renaming ? "Cancel" : "Done";
+		if(var1 == null || this.renaming) {
 			this.btnOpenSave.displayString = "Open .mclevel";
 			this.btnOpenSave.enabled = false;
 		} else if(var1.hasSaveFile()) {
@@ -90,10 +107,32 @@ public final class GuiPastWorlds extends GuiScreen {
 	}
 
 	public final void updateScreen() {
+		++this.cursorTicks;
 		if(this.statusTicks > 0) {
 			--this.statusTicks;
 			if(this.statusTicks == 0) {
 				this.statusMessage = null;
+			}
+		}
+
+		// Auto-refresh if an async PNG write completes while viewing Day Dreams
+		if(this.currentTexture == null) {
+			++this.refreshCounter;
+			if(this.refreshCounter >= 5) {
+				this.refreshCounter = 0;
+				InbedevSaveManager.DreamEntry var1 = this.getCurrentEntry();
+				if(var1 != null) {
+					File var2 = var1.screenshotFile;
+					if(var2 == null && var1.isWakingWorld && this.mc != null && this.mc.mcDataDir != null) {
+						var2 = InbedevSaveManager.getScreenshotFile(this.mc.mcDataDir);
+					} else if(var2 == null && var1.folder != null) {
+						var2 = new File(var1.folder, InbedevSaveManager.DREAM_MAP_FILE_NAME);
+					}
+
+					if(var2 != null && var2.exists() && var2.isFile() && var2.length() > 0L) {
+						this.currentTexture = InbedevTexture.loadFromFile(var2, 1024);
+					}
+				}
 			}
 		}
 
@@ -107,25 +146,90 @@ public final class GuiPastWorlds extends GuiScreen {
 
 	}
 
-	protected final void keyTyped(char var1, int var2) {
-		if(var2 == Keyboard.KEY_ESCAPE) {
-			this.mc.displayGuiScreen(this.parent);
-		} else if(var2 == Keyboard.KEY_LEFT && this.currentIndex > 0) {
-			--this.currentIndex;
-			this.loadCurrentImage();
-			this.updateButtons();
-		} else if(var2 == Keyboard.KEY_RIGHT && this.currentIndex + 1 < this.entries.size()) {
-			++this.currentIndex;
-			this.loadCurrentImage();
-			this.updateButtons();
+	private void commitRename() {
+		InbedevSaveManager.DreamEntry var1 = this.getCurrentEntry();
+		this.renaming = false;
+		if(var1 != null && InbedevSaveManager.renameDreamEntry(var1, this.renameBuffer)) {
+			this.statusMessage = var1.customName.length() > 0 ? "Named: " + var1.customName : "Cleared custom name";
+			this.statusTicks = 80;
 		}
 
+		this.updateButtons();
+	}
+
+	protected final void keyTyped(char var1, int var2) {
+		if(this.renaming) {
+			if(var2 == Keyboard.KEY_ESCAPE) {
+				this.renaming = false;
+				this.updateButtons();
+			} else if(var2 == Keyboard.KEY_RETURN) {
+				this.commitRename();
+			} else if(var2 == Keyboard.KEY_BACK) {
+				if(this.renameBuffer.length() > 0) {
+					this.renameBuffer = this.renameBuffer.substring(0, this.renameBuffer.length() - 1);
+				}
+			} else if(var1 >= 32 && var1 < 127 && var1 != '=' && this.renameBuffer.length() < 28) {
+				this.renameBuffer = this.renameBuffer + var1;
+			}
+
+		} else {
+			if(var2 == Keyboard.KEY_ESCAPE) {
+				this.mc.displayGuiScreen(this.parent);
+			} else if(var2 == Keyboard.KEY_LEFT && this.currentIndex > 0) {
+				--this.currentIndex;
+				this.loadCurrentImage();
+				this.updateButtons();
+			} else if(var2 == Keyboard.KEY_RIGHT && this.currentIndex + 1 < this.entries.size()) {
+				++this.currentIndex;
+				this.loadCurrentImage();
+				this.updateButtons();
+			}
+
+		}
 	}
 
 	protected final void actionPerformed(GuiButton var1) {
 		if(var1.enabled) {
 			if(var1.id == 0) {
-				this.mc.displayGuiScreen(this.parent);
+				if(this.renaming) {
+					this.renaming = false;
+					this.updateButtons();
+				} else {
+					this.mc.displayGuiScreen(this.parent);
+				}
+			} else if(var1.id == 6 && !this.renaming) {
+				File var4 = null;
+				InbedevSaveManager.DreamEntry var5 = this.getCurrentEntry();
+				if(var5 != null) {
+					var4 = var5.folder;
+				}
+
+				this.sortByScore = !this.sortByScore;
+				this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore);
+				this.currentIndex = 0;
+				if(var4 != null) {
+					for(int var6 = 0; var6 < this.entries.size(); ++var6) {
+						InbedevSaveManager.DreamEntry var7 = (InbedevSaveManager.DreamEntry)this.entries.get(var6);
+						if(var4.equals(var7.folder) && (var5 == null || var5.isWakingWorld == var7.isWakingWorld)) {
+							this.currentIndex = var6;
+							break;
+						}
+					}
+				}
+
+				this.loadCurrentImage();
+				this.updateButtons();
+			} else if(var1.id == 7) {
+				if(this.renaming) {
+					this.commitRename();
+				} else {
+					InbedevSaveManager.DreamEntry var8 = this.getCurrentEntry();
+					if(var8 != null && !var8.isWakingWorld && !InbedevSaveManager.ORIGIN_LEGACY.equals(var8.origin)) {
+						this.renaming = true;
+						this.renameBuffer = var8.customName != null ? var8.customName : "";
+						this.updateButtons();
+					}
+				}
 			} else if(var1.id == 1 && this.currentIndex > 0) {
 				--this.currentIndex;
 				this.loadCurrentImage();
@@ -151,24 +255,38 @@ public final class GuiPastWorlds extends GuiScreen {
 
 	}
 
+	private void drawDreamyVignette(int var1, int var2, int var3, int var4) {
+		int var5 = Math.min(18, var4 / 5);
+		int var6 = Math.min(18, var3 / 5);
+		if(var5 > 2 && var6 > 2) {
+			// Soft hazy lavender-dark top/bottom/side vignette to give Day Dreams a dreamlike framing
+			drawGradientRect(var1, var2, var1 + var3, var2 + var5, -1726606816, 1445904);
+			drawGradientRect(var1, var2 + var4 - var5, var1 + var3, var2 + var4, 1445904, -1726606816);
+			drawRect(var1, var2, var1 + var6 / 2, var2 + var4, 1142304816);
+			drawRect(var1 + var3 - var6 / 2, var2, var1 + var3, var2 + var4, 1142304816);
+		}
+	}
+
 	public final void drawScreen(int var1, int var2, float var3) {
 		this.drawDefaultBackground();
-		drawCenteredString(this.fontRenderer, "Day Dreams", this.width / 2, 8, 16777215);
+		drawCenteredString(this.fontRenderer, "Day Dreams", this.width / 2, 6, 16777215);
 		InbedevSaveManager.DreamEntry var4 = this.getCurrentEntry();
 		if(var4 == null) {
 			drawCenteredString(this.fontRenderer, "No day dreams yet.", this.width / 2, this.height / 2 - 4, 10526880);
 		} else {
-			String var5 = (this.currentIndex + 1) + "/" + this.entries.size() + " - " + var4.getDisplayCategory();
+			String var5 = (this.currentIndex + 1) + "/" + this.entries.size() + " - ";
+			if(var4.customName != null && var4.customName.length() > 0) {
+				var5 = var5 + "\"" + var4.customName + "\" | " + var4.getDisplayCategory();
+			} else {
+				var5 = var5 + var4.getDisplayCategory();
+			}
+
 			if(var4.worldDesc != null && var4.worldDesc.length() > 0) {
 				var5 = var5 + " (" + var4.worldDesc + ")";
 			}
 
 			if(!var4.isWakingWorld && !InbedevSaveManager.ORIGIN_LEGACY.equals(var4.origin)) {
 				var5 = var5 + " | Dreamt " + var4.score + "x";
-			}
-
-			if(var4.timestampLabel != null && var4.timestampLabel.length() > 0) {
-				var5 = var5 + " - " + var4.timestampLabel;
 			}
 
 			int var6 = 13421823;
@@ -180,23 +298,33 @@ public final class GuiPastWorlds extends GuiScreen {
 				var6 = 16733525;
 			}
 
-			drawCenteredString(this.fontRenderer, var5, this.width / 2, 20, var6);
+			drawCenteredString(this.fontRenderer, var5, this.width / 2, 18, var6);
 			int var7 = 12;
-			int var8 = 32;
+			int var8 = 30;
 			int var9 = this.width - 24;
-			int var10 = this.height - 70;
+			int var10 = this.height - (this.renaming ? 86 : 68);
 			if(var9 > 16 && var10 > 16) {
 				drawRect(var7 - 2, var8 - 2, var7 + var9 + 2, var8 + var10 + 2, -6250336);
 				drawRect(var7, var8, var7 + var9, var8 + var10, -16777216);
 				if(this.currentTexture != null) {
 					this.currentTexture.drawContain(var7 + 2, var8 + 2, var9 - 4, var10 - 4);
+					this.drawDreamyVignette(var7 + 2, var8 + 2, var9 - 4, var10 - 4);
 				} else {
-					drawCenteredString(this.fontRenderer, "No screenshot saved for this island", this.width / 2, var8 + var10 / 2 - 4, 10526880);
+					drawCenteredString(this.fontRenderer, "Capturing day dream...", this.width / 2, var8 + var10 / 2 - 4, 10526880);
 				}
 			}
 
-			if(this.statusMessage != null) {
+			if(this.renaming) {
+				int var11 = this.height - 52;
+				drawRect(this.width / 2 - 120, var11, this.width / 2 + 120, var11 + 18, -16777216);
+				drawRect(this.width / 2 - 121, var11 - 1, this.width / 2 + 121, var11, -6250336);
+				drawRect(this.width / 2 - 121, var11 + 18, this.width / 2 + 121, var11 + 19, -6250336);
+				String var12 = "Name: " + this.renameBuffer + (this.cursorTicks / 6 % 2 == 0 ? "_" : "");
+				drawString(this.fontRenderer, var12, this.width / 2 - 114, var11 + 5, 16777215);
+			} else if(this.statusMessage != null) {
 				drawCenteredString(this.fontRenderer, this.statusMessage, this.width / 2, this.height - 38, 5635925);
+			} else if(var4.timestampLabel != null && var4.timestampLabel.length() > 0) {
+				drawCenteredString(this.fontRenderer, var4.timestampLabel, this.width / 2, this.height - 38, 10526880);
 			}
 		}
 
