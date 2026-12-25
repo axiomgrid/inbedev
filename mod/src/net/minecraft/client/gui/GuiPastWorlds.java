@@ -12,7 +12,7 @@ public final class GuiPastWorlds extends GuiScreen {
 	private List entries = new ArrayList();
 	private int currentIndex = 0;
 	private boolean sortByScore = false;
-	private int filterMode = 0; // 0=All, 1=Normal, 2=Sweet, 3=Nightmare
+	private int filterMode = 0; // 0=All, 1=Normal, 2=Sweet, 3=Nightmare, 4=Pinned
 	private boolean fullscreenMap = false;
 	private InbedevSaveManager.JournalStats journalStats = new InbedevSaveManager.JournalStats();
 	private boolean renaming = false;
@@ -24,6 +24,7 @@ public final class GuiPastWorlds extends GuiScreen {
 	private int statusTicks = 0;
 	private GuiButton btnSort;
 	private GuiButton btnFilter;
+	private GuiButton btnPin;
 	private GuiButton btnRename;
 	private GuiButton btnPrev;
 	private GuiButton btnOpenSave;
@@ -44,8 +45,10 @@ public final class GuiPastWorlds extends GuiScreen {
 			return InbedevSaveManager.CATEGORY_NORMAL;
 		} else if(this.filterMode == 2) {
 			return InbedevSaveManager.CATEGORY_SWEET;
+		} else if(this.filterMode == 3) {
+			return InbedevSaveManager.CATEGORY_NIGHTMARE;
 		} else {
-			return this.filterMode == 3 ? InbedevSaveManager.CATEGORY_NIGHTMARE : null;
+			return this.filterMode == 4 ? InbedevSaveManager.FILTER_PINNED : null;
 		}
 	}
 
@@ -54,8 +57,10 @@ public final class GuiPastWorlds extends GuiScreen {
 			return "Show: Normal";
 		} else if(this.filterMode == 2) {
 			return "Show: Sweet";
+		} else if(this.filterMode == 3) {
+			return "Show: Nightmare";
 		} else {
-			return this.filterMode == 3 ? "Show: Nightmare" : "Show: All";
+			return this.filterMode == 4 ? "Show: Pinned" : "Show: All";
 		}
 	}
 
@@ -73,6 +78,7 @@ public final class GuiPastWorlds extends GuiScreen {
 
 		this.btnSort = new GuiButton(6, 6, 6, 78, 20, this.sortByScore ? "Sort: Dreamt" : "Sort: Recent");
 		this.btnFilter = new GuiButton(8, 86, 6, 90, 20, this.getFilterButtonLabel());
+		this.btnPin = new GuiButton(9, this.width - 122, 6, 48, 20, "Pin");
 		this.btnRename = new GuiButton(7, this.width - 70, 6, 64, 20, "Rename");
 		int var1 = this.height - 28;
 		this.btnPrev = new GuiButton(1, this.width / 2 - 170, var1, 68, 20, "< Prev");
@@ -81,6 +87,7 @@ public final class GuiPastWorlds extends GuiScreen {
 		this.btnNext = new GuiButton(2, this.width / 2 + 102, var1, 68, 20, "Next >");
 		this.controlList.add(this.btnSort);
 		this.controlList.add(this.btnFilter);
+		this.controlList.add(this.btnPin);
 		this.controlList.add(this.btnRename);
 		this.controlList.add(this.btnPrev);
 		this.controlList.add(this.btnOpenSave);
@@ -103,6 +110,8 @@ public final class GuiPastWorlds extends GuiScreen {
 		this.btnNext.enabled = !this.renaming && this.currentIndex + 1 < this.entries.size();
 		InbedevSaveManager.DreamEntry var1 = this.getCurrentEntry();
 		boolean var2 = var1 != null && !var1.isWakingWorld && !InbedevSaveManager.ORIGIN_LEGACY.equals(var1.origin) && var1.folder != null;
+		this.btnPin.displayString = var1 != null && var1.pinned ? "Unpin" : "Pin";
+		this.btnPin.enabled = !this.renaming && var2;
 		this.btnRename.displayString = this.renaming ? "Save Name" : "Rename";
 		this.btnRename.enabled = var2;
 		this.btnDone.displayString = this.renaming ? "Cancel" : "Done";
@@ -243,6 +252,14 @@ public final class GuiPastWorlds extends GuiScreen {
 				++this.currentIndex;
 				this.loadCurrentImage();
 				this.updateButtons();
+			} else if(var2 == Keyboard.KEY_HOME && !this.entries.isEmpty() && this.currentIndex != 0) {
+				this.currentIndex = 0;
+				this.loadCurrentImage();
+				this.updateButtons();
+			} else if(var2 == Keyboard.KEY_END && !this.entries.isEmpty() && this.currentIndex != this.entries.size() - 1) {
+				this.currentIndex = this.entries.size() - 1;
+				this.loadCurrentImage();
+				this.updateButtons();
 			}
 
 		} else {
@@ -256,6 +273,14 @@ public final class GuiPastWorlds extends GuiScreen {
 				this.updateButtons();
 			} else if(var2 == Keyboard.KEY_RIGHT && this.currentIndex + 1 < this.entries.size()) {
 				++this.currentIndex;
+				this.loadCurrentImage();
+				this.updateButtons();
+			} else if(var2 == Keyboard.KEY_HOME && !this.entries.isEmpty() && this.currentIndex != 0) {
+				this.currentIndex = 0;
+				this.loadCurrentImage();
+				this.updateButtons();
+			} else if(var2 == Keyboard.KEY_END && !this.entries.isEmpty() && this.currentIndex != this.entries.size() - 1) {
+				this.currentIndex = this.entries.size() - 1;
 				this.loadCurrentImage();
 				this.updateButtons();
 			}
@@ -295,11 +320,25 @@ public final class GuiPastWorlds extends GuiScreen {
 				this.loadCurrentImage();
 				this.updateButtons();
 			} else if(var1.id == 8 && !this.renaming) {
-				this.filterMode = (this.filterMode + 1) % 4;
+				this.filterMode = (this.filterMode + 1) % 5;
 				this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore, this.getFilterCategory());
 				this.currentIndex = 0;
 				this.loadCurrentImage();
 				this.updateButtons();
+			} else if(var1.id == 9 && !this.renaming) {
+				InbedevSaveManager.DreamEntry var9 = this.getCurrentEntry();
+				if(var9 != null && InbedevSaveManager.toggleDreamPin(var9)) {
+					this.statusMessage = var9.pinned ? "Pinned dream" : "Unpinned dream";
+					this.statusTicks = 70;
+					if(this.filterMode == 4 && !var9.pinned) {
+						this.entries = InbedevSaveManager.listDayDreamEntries(this.mc.mcDataDir, this.sortByScore, this.getFilterCategory());
+						if(this.currentIndex >= this.entries.size()) {
+							this.currentIndex = Math.max(0, this.entries.size() - 1);
+						}
+						this.loadCurrentImage();
+					}
+					this.updateButtons();
+				}
 			} else if(var1.id == 7) {
 				if(this.renaming) {
 					this.commitRename();
@@ -363,10 +402,10 @@ public final class GuiPastWorlds extends GuiScreen {
 		this.drawDefaultBackground();
 		drawCenteredString(this.fontRenderer, "Day Dreams", this.width / 2, 6, 16777215);
 		if(var4 == null) {
-			String var13 = this.filterMode == 1 ? "No normal dreams yet." : (this.filterMode == 2 ? "No sweet dreams yet." : (this.filterMode == 3 ? "No nightmares yet." : "No day dreams yet."));
+			String var13 = this.filterMode == 1 ? "No normal dreams yet." : (this.filterMode == 2 ? "No sweet dreams yet." : (this.filterMode == 3 ? "No nightmares yet." : (this.filterMode == 4 ? "No pinned dreams yet." : "No day dreams yet.")));
 			drawCenteredString(this.fontRenderer, var13, this.width / 2, this.height / 2 - 4, 10526880);
 		} else {
-			String var5 = (this.currentIndex + 1) + "/" + this.entries.size() + " - ";
+			String var5 = (var4.pinned ? "* " : "") + (this.currentIndex + 1) + "/" + this.entries.size() + " - ";
 			if(var4.customName != null && var4.customName.length() > 0) {
 				var5 = var5 + "\"" + var4.customName + "\" | " + var4.getDisplayCategory();
 			} else {
@@ -424,6 +463,14 @@ public final class GuiPastWorlds extends GuiScreen {
 				String var15 = InbedevSaveManager.formatPlayTime(var4.playTimeTicks);
 				if(var15.length() > 0) {
 					var14 = var14.length() > 0 ? var14 + "  |  " + var15 : var15;
+				}
+
+				if(!var4.isWakingWorld && var4.bedColorLabel != null && var4.bedColorLabel.length() > 0) {
+					var14 = var14.length() > 0 ? var14 + "  |  " + var4.bedColorLabel + " Bed" : var4.bedColorLabel + " Bed";
+				}
+
+				if(!var4.isWakingWorld && var4.deepestLayer > 0) {
+					var14 = var14.length() > 0 ? var14 + "  |  Layer " + var4.deepestLayer : "Layer " + var4.deepestLayer;
 				}
 
 				if(var4.isWakingWorld && this.journalStats != null && this.journalStats.deepestLayer > 0) {

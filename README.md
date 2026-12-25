@@ -17,12 +17,13 @@ A modded version of the final Minecraft Indev build (**Indev `in-20100223`**) bu
 - **16-Color Indev Wool Beds (`BlockBed` / `ItemBed`) & Dream Biasing**
   - Craft a bed with **3 wool/cloth** (any of Indev's 16 wool colors) across a row on top of **3 wood planks** in a crafting table. The bed inherits the majority/center wool color in-world and in your inventory, drops the matching colored bed when broken, and supports 4 horizontal orientations with linked breaking.
   - Switching your hotbar to a bed briefly fades in its color and dream affinity above the hotbar (e.g., `Yellow Bed (Sweet)`, `Red Bed (Nightmare)`, `Gray Bed (Balanced)`).
-  - **Dyeing Wool in Survival:** Combine any wool block with a natural item in crafting to dye it: **Rose** → Red, **Brown Mushroom** → Orange, **Dandelion** → Yellow, **Sapling** → Green, **Leaves** → Spring Green, **Diamond** → Cyan, **Glass** → Capri, **Gunpowder** → Purple, **Red Mushroom** → Rose, **Coal** → Dark Gray, **Cobblestone** → Gray, **Feather** → White.
-  - **Bed Color Tilts Your Dreams:**
+  - **Dyeing & Blending All 16 Indev Wool Colors in Survival:** Combine any wool block with a natural item in crafting: **Rose** → Red, **Brown Mushroom** → Orange, **Dandelion** → Yellow, **Sapling** → Green, **Leaves** → Spring Green, **Diamond** → Cyan, **Glass** → Capri, **Gunpowder** → Purple, **Red Mushroom** → Rose, **Coal** → Dark Gray, **Cobblestone** → Gray, **Feather** → White. Blend 2 wool colors (outputs 2 wool) for the remaining 4 Indev colors: **Yellow + Green** → Chartreuse, **Cyan + Purple** → Ultramarine, **Cyan + Rose** → Violet, **Purple + Rose** → Magenta.
+  - **Bed Color & Bedroom "Dream Shrines" Tilt Your Dreams:**
     - **Gray (default sheep wool):** Balanced (**50% Normal / 25% Sweet / 25% Nightmare**).
     - **Yellow, White, Cyan, Capri, Ultramarine, Violet, Magenta, Rose:** Sweet-leaning (**55% Sweet / 35% Normal / 10% Nightmare**).
     - **Red, Orange, Purple, Dark Gray:** Nightmare-leaning (**55% Nightmare / 35% Normal / 10% Sweet**).
     - **Green, Chartreuse, Spring Green:** Normal/Woods-leaning (**70% Normal / 15% Sweet / 15% Nightmare**).
+    - **Bedroom Dream Shrines** (blocks built within 4 blocks of your bed): **Bookshelves** boost dream memory (up to 3× weight for revisiting familiar dreams), **Flowers** tilt sweeter, **Obsidian/Fire/Lava** tilt darker, and **Gold/Diamond blocks** boost rare surreal anomalies and deep dream souvenirs.
 - **Night Sleeping Mechanics**
   - Right-click a bed at night to smoothly ease down onto the pillow (checks daytime, reach distance, and nearby hostile mobs on Easy/Normal/Hard).
   - Smooth darkening sleep screen subtly tinted by your bed's wool affinity, with a **Leave Bed** button (`ESC` or clicking wakes up early without advancing time or saving).
@@ -31,24 +32,27 @@ A modded version of the final Minecraft Indev build (**Indev `in-20100223`**) bu
   - **1. Category Roll:** When entering a dream, the game first rolls the dream type (**50% Normal Dream** [75% Normal / 25% misty Woods], **25% Sweet Dream** [Paradise], or **25% Nightmare** [Hell], tilted by the color of the bed you slept in).
   - **2. Weighted Selection by Dream Score:** Every saved `.mclevel` dream tracks a **score** starting at `1`, which increments by **`+1` each time it is entered in a dream**. The game filters saved dreams of the rolled category and picks randomly weighted by each dream's score, while a **brand-new world** of that category gets weight `sum(existing scores) + 1` — giving empty categories a 100% chance of generating fresh worlds and smoothly settling toward a 50/50 split between recurring dreams and brand-new dreams.
   - **3. Uniform World Generation Across All Layers:** Every dream layer uses the exact same generation rules — Indev's **Small** (128) or **Normal** (256) sizes across all four world types (`Island`, `Inland`, `Floating`, `Flat`, equal 25% each) and all three shapes (`Square`, `Long`, `Deep`, equal 1/3 each).
-  - **4. Seamless Zero-Loading-Screen Transitions:** A background preloader (`InbedevWorldPreloader`) continuously pre-rolls and pre-builds every reachable next world in memory (`Waking`/`Up`, `Down` dream matched to your remembered/current bed color bias, and `Sideways` dream — avoiding repeating the dream you're currently standing in), defers brand-new dream isometric captures behind the opaque color-matched fade veil, and writes Day Dream PNGs asynchronously — so there are **never any loading screens** or frame-0 screenshot hitches anywhere in the game.
-  - **5. Dream Atmosphere, Audio Drift, Ambient Particles & Waking Echoes:**
-    - **Normal Dreams:** The sun and moon arc **backwards** across the sky, faint silver twilight motes drift gently, and world audio shifts subtly dreamy (`0.95×` pitch).
-    - **Sweet Dreams:** Clouds drift **3× faster** overhead while golden sunlight and sky-pastel motes float upward and audio sounds airy (`1.10×` pitch); Sweet Dreams are intentionally hard to wake up from, and waking up heals you to full health with a warm bright fade and bedside sparkle echo.
-    - **Nightmares:** Heavy low **crimson fog** closes in as drifting ash wisps and glowing embers float through the air and audio drops low (`0.84×` pitch); waking up from a Nightmare jolts you awake with a crimson flash, low thud, and bedside ember echo.
+  - **4. Seamless Zero-Loading-Screen Transitions:** A background preloader (`InbedevWorldPreloader`) continuously pre-rolls and pre-builds every reachable next world in memory (`Waking`/`Up`, `Down` dream matched to your bed color & bedroom shrine, and `Sideways` dream — avoiding repeating the dream you're currently standing in). Sleep captures split cleanly at tick 95 (behind closed eyes) before the tick-100 world swap, brand-new dream captures defer behind the opaque transition veil, and Day Dream PNGs write asynchronously — so there are **never any loading screens** anywhere in the game.
+  - **5. Dream Atmosphere, Depth Drift, Audio/Music Pitch, & Surreal Anomalies:**
+    - **Normal Dreams:** The sun and moon arc **backwards** across the sky, faint silver twilight motes drift gently, and both world SFX and **C418 background music** shift subtly detuned (`0.95×` / `0.96×` pitch).
+    - **Sweet Dreams:** Clouds drift **3×–5× faster** overhead, golden sunlight and sky-pastel motes float upward, audio & C418 music sound bright and airy (`1.10×` / `1.05×` pitch), and **euphoric low-gravity & fall cushioning** make jumping joyful while keeping Sweet Dreams naturally hard to leave; waking up heals you to full health with a warm bright fade and bedside sparkle echo.
+    - **Nightmares:** Heavy low **crimson fog** closes in, ash wisps and glowing embers float through the air, audio & C418 music drop low and haunting (`0.84×` / `0.88×` pitch), and **forgotten Indev Giants (`EntityGiantZombie`)** occasionally stalk the crimson mist; waking up jolts you awake with a crimson flash, low thud, and bedside ember echo.
+    - **Depth Drift & Time Dilation (Layers 2 → 4+):** World generation stays identical across all layers, while deeper layers intensify audio/music pitch drift, particle density, cloud/fog intensity, and sky time speed (`1.5×` → `3×`).
+    - **False Awakenings (*Inception*):** Rarely when entering a Normal Dream, the game silently clones your own Waking Island (`save.mclevel`) into a dream — same house, same sunrise, until you notice the backwards sun and detuned audio (never modifying your real save).
+    - **Liminal Anomalies, Deep Dream Souvenirs & Sleepwalking:** Newly generated dreams can contain eerie unexplained landmarks (a solitary empty bed, a flower/mushroom ring, or a tall obsidian monolith). Waking all the way back from deep layers (`Layer 3+`, or `Layer 2+` with Gold/Diamond shrine) can rarely leave a harmless Indev curiosity souvenir (**Sponge**, **Mossy Cobblestone**, **Cog**, or blended wool) in your inventory or wake you up **sleepwalking** outside facing the sunrise.
     - **Recurring Dreams (`3x+`, `5x+`):** Frequently dreamt worlds intensify their ambient particles and display as **Recurring** in Day Dreams.
   - **6. Instant Initial Save & Theme-Colored Starter Bed:** Every newly generated dream spawns with a bed inside the starter house (Gray in Normal Dreams, Yellow in Sweet Dreams, Red in Nightmares) and immediately saves its initial `world.mclevel`, `map.png`, and `meta.txt` on entry — so it appears right away in **Day Dreams** and is never lost even if you die or drift sideways immediately.
   - **7. Moving Between Dream Layers:**
     - **Sleep in a bed (Down):** Saves your changes and updates the dream's Day Dream screenshot (morning daylight for Normal/Woods, Paradise daylight for Sweet Dreams, authentic Hell brightness for Nightmares), then descends to **`Layer N + 1`**.
     - **Die or fall into bottom void `y <= 0` (Up / Kick):** Instantaneously wakes you up to **`Layer N - 1`** (or back to your waking world from Layer 1) without saving unslept dream changes.
     - **Cross past the horizontal `X`/`Z` border for 2.5s (Sideways):** Stepping outside a dream's border fades in a dreamy mist countdown and after 2.5 seconds transports you into a different dream on the **same `Layer N`** via the weighted dream algorithm (stepping back inside cancels).
-- **Day Dreams (Screenshots, Filtering, Zoom, Naming, Stats & `.mclevel` Export)**
-  - Open **Day Dreams** from the title screen or pause menu (`ESC`, when not dreaming) to browse a **single softly vignetted isometric screenshot** for your Waking Island and every saved dream (Normal, Sweet Dream, or Nightmare), along with each dream's custom name, world type/shape, category, dream count (`Dreamt Nx` / `Recurring Nx`), world dimensions (`128x128x64`, `256x256x64`, etc.), cumulative playtime, and lifetime waking stats (**Waking playtime**, **Max Layer**, and total dream visits).
-  - Use **mouse scroll** or arrow keys to flip pages, click the map (or press **`F`** / **`Z`**) for a **clean fullscreen zoom**, cycle **`Show: All` / `Normal` / `Sweet` / `Nightmare`** to filter by dream category, toggle **`Sort: Recent` / `Sort: Dreamt`**, click **`Rename`** to name any dream, and click **`Open .mclevel`** to open the save folder in your OS file manager with the `.mclevel` file highlighted. *(Walking inside dream worlds happens only via Dreams during sleep.)*
-  - Screenshots auto-refresh if opened right after a background capture completes, and your waking world's illuminated isometric map (`inbedev-saves/save.png`) also serves as the **Main Menu background**.
+- **Day Dreams (Screenshots, Pinning, Filtering, Zoom, Naming, Stats & `.mclevel` Export)**
+  - Open **Day Dreams** from the title screen or pause menu (`ESC`, when not dreaming) to browse a **single softly vignetted isometric screenshot** for your Waking Island and every saved dream (Normal, Sweet Dream, or Nightmare), along with each dream's pin star (`*`), custom name, world type/shape, category, dream count (`Dreamt Nx` / `Recurring Nx`), world dimensions (`128x128x64`, `256x256x64`, etc.), cumulative playtime, origin bed color (`Yellow Bed`), deepest visited layer (`Layer N`), and lifetime waking stats (**Waking playtime**, **Max Layer**, and total dream visits).
+  - Use **mouse scroll**, arrow keys, or **`Home` / `End`** to navigate, click the map (or press **`F`** / **`Z`**) for a **clean fullscreen zoom**, click **`Pin`** to star favorites, cycle **`Show: All` / `Normal` / `Sweet` / `Nightmare` / `Pinned`**, toggle **`Sort: Recent` / `Sort: Dreamt`**, click **`Rename`**, and click **`Open .mclevel`** to open the save folder in your OS file manager with the `.mclevel` file highlighted. *(Walking inside dream worlds happens only via Dreams during sleep.)*
+  - Screenshots auto-refresh if opened right after a background capture completes, your waking world's illuminated isometric map (`inbedev-saves/save.png`) serves as the **Main Menu background**, and Main Menu splash lines dynamically reflect your dream journal stats.
 - **Controls, Guide & Immersive UI**
   - Default **Inventory** keybind changed from `I` to **`E`**.
-  - Minimal top-left HUD (`Minecraft Inbedev v1.0.5`) keeps dream identity atmospheric in-game, while the pause menu (`ESC`) shows your current Dream Layer/name and includes a built-in **Guide** button (plus subtle one-time chat tips on first world creation and first dream entry).
+  - Minimal top-left HUD (`Minecraft Inbedev v1.0.6`) keeps dream identity atmospheric in-game, while the pause menu (`ESC`) shows your current Dream Layer/name and includes a built-in **Guide** button (plus subtle one-time chat tips on first world creation and first dream entry).
 
 ## Save Folder Layout
 
@@ -61,7 +65,7 @@ inbedev-saves/
     normal_YYYY-MM-DD_HH-mm-ss/
       world.mclevel                     # Playable .mclevel save (initial save on entry; updated when sleeping deeper)
       map.png                           # Single isometric screenshot (daylight for Normal/Sweet, authentic Hell brightness for Nightmares)
-      meta.txt                          # Dream category, score, origin, world description, custom name, dimensions, and playtime
+      meta.txt                          # Category, score, origin, description, name, size, playtime, pinned flag, bed color, & deepest layer
 ```
 
 ## How to Play
@@ -71,21 +75,21 @@ Download the latest files from the **[Releases](https://github.com/axiomgrid/inb
 ### Option 1: Prism Launcher / MultiMC — Direct URL Import (recommended)
 1. In **Prism Launcher** or **MultiMC**, click **Add Instance → Import**, paste this URL, and click **OK**:
    ```text
-   https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.5-in-20100223.zip
+   https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.6-in-20100223.zip
    ```
 2. Ensure **Java 8** is configured in Prism (**Settings → Java → Auto-detect** or enable **Auto-download Java** — the instance requests `jre-legacy` / Java 8).
-3. Click **Launch**. Prism automatically fetches vanilla Indev `in-20100223`, LWJGL 2, LaunchWrapper, and sound assets, and applies `inbedev-1.0.5-in-20100223.jar`.
+3. Click **Launch**. Prism automatically fetches vanilla Indev `in-20100223`, LWJGL 2, LaunchWrapper, and sound assets, and applies `inbedev-1.0.6-in-20100223.jar`.
 4. Saves live in your instance's `.minecraft/inbedev-saves/`.
 
 ### Option 2: Prism Launcher / MultiMC — Zip Download
-1. Download [`inbedev-1.0.5-in-20100223.zip`](https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.5-in-20100223.zip).
+1. Download [`inbedev-1.0.6-in-20100223.zip`](https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.6-in-20100223.zip).
 2. Drag and drop the `.zip` onto **Prism Launcher** or **MultiMC** (or click **Add Instance → Import** and browse to the file).
 3. Ensure **Java 8** is configured in Prism and click **Launch**.
 4. Saves live in your instance's `.minecraft/inbedev-saves/`.
 
 ### Option 3: Betacraft Launcher — Manual Jar Mod
 1. Select **Indev `in-20100223`** in **Betacraft Launcher** (using **Java 8**).
-2. Download [`inbedev-1.0.5-in-20100223.jar`](https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.5-in-20100223.jar) and add it as a Jar Mod in the instance's Mods settings.
+2. Download [`inbedev-1.0.6-in-20100223.jar`](https://github.com/axiomgrid/inbedev/releases/latest/download/inbedev-1.0.6-in-20100223.jar) and add it as a Jar Mod in the instance's Mods settings.
 3. Saves live in your instance's `.minecraft/inbedev-saves/`.
 
 ## Building from Source
@@ -114,7 +118,7 @@ This repository contains only original source files (`mod/src/`), unified patche
    cd ..
    python scripts/package_dist.py
    ```
-   This outputs `dist/inbedev-1.0.5-in-20100223.zip` and `dist/inbedev-1.0.5-in-20100223.jar`.
+   This outputs `dist/inbedev-1.0.6-in-20100223.zip` and `dist/inbedev-1.0.6-in-20100223.jar`.
 
 *(When making edits inside `workspace/minecraft/src/`, run `python scripts/export_patches.py` to update `mod/src/` and `mod/patches/inbedev.patch`.)*
 

@@ -547,6 +547,63 @@ public class InbedevSelfTest {
 			check(Math.abs(player.posY - 11.75F) < 0.01F, "After 10 ticks camera eased smoothly onto pillow height");
 			player.wakeUpPlayer(true, false);
 			System.out.println("[PASS] Dream pitch scaling, lifetime waking journal stats, preferred bed color, & smooth lie-down ease");
+
+			// 13. v1.0.6: 4 wool-blending recipes, C418 music depth pitch, time dilation, Sweet fall cushion, Dream Shrines, Souvenirs, Giants, Anomalies, & Pinning
+			ItemStack blendChart = cm.findMatchingRecipe(new int[]{Block.clothYellow.blockID, Block.clothGreen.blockID, -1, -1, -1, -1, -1, -1, -1});
+			check(blendChart != null && blendChart.itemID == Block.clothChartreuse.blockID && blendChart.stackSize == 2, "Yellow + Green blends 2 Chartreuse wool");
+			ItemStack blendUltra = cm.findMatchingRecipe(new int[]{Block.clothPurple.blockID, Block.clothCyan.blockID, -1, -1, -1, -1, -1, -1, -1});
+			check(blendUltra != null && blendUltra.itemID == Block.clothUltramarine.blockID && blendUltra.stackSize == 2, "Cyan + Purple blends 2 Ultramarine wool");
+			ItemStack blendViolet = cm.findMatchingRecipe(new int[]{Block.clothCyan.blockID, Block.clothRose.blockID, -1, -1, -1, -1, -1, -1, -1});
+			check(blendViolet != null && blendViolet.itemID == Block.clothViolet.blockID && blendViolet.stackSize == 2, "Cyan + Rose blends 2 Violet wool");
+			ItemStack blendMagenta = cm.findMatchingRecipe(new int[]{Block.clothRose.blockID, Block.clothPurple.blockID, -1, -1, -1, -1, -1, -1, -1});
+			check(blendMagenta != null && blendMagenta.itemID == Block.clothMagenta.blockID && blendMagenta.stackSize == 2, "Purple + Rose blends 2 Magenta wool");
+
+			// Depth-scaled music pitch
+			sm.setDreamAtmosphere(3, 4);
+			check(sm.getDreamMusicPitchScale() < 0.85F && sm.getDreamPitchScale() < 0.80F, "Deep Layer 4 Nightmare lowers music & SFX pitch further");
+			sm.setDreamAtmosphere(2, 4);
+			check(sm.getDreamMusicPitchScale() > 1.08F && sm.getDreamPitchScale() > 1.15F, "Deep Layer 4 Sweet Dream brightens music & SFX pitch further");
+
+			// Time dilation in deep dreams
+			World dilateW = createFlatTestWorld();
+			dilateW.worldTime = 100;
+			dilateW.dreamDepth = 4;
+			dilateW.tick();
+			check(dilateW.worldTime == 103, "Layer 4 dream advances worldTime 3x faster (got " + dilateW.worldTime + ")");
+
+			// Bedroom Dream Shrine scanning & memory recall boost
+			World shrineW = createFlatTestWorld();
+			for(int sx = 12; sx <= 17; ++sx) {
+				shrineW.setBlock(sx, 11, 13, Block.bookShelf.blockID);
+			}
+			for(int fx = 12; fx <= 15; ++fx) {
+				shrineW.setBlock(fx, 11, 17, Block.plantYellow.blockID);
+			}
+			shrineW.setBlock(14, 11, 14, Block.blockDiamond.blockID);
+			InbedevSaveManager.BedShrineProfile sp = InbedevSaveManager.scanBedShrine(shrineW, 15, 11, 15);
+			check(sp.bookshelves == 6 && sp.flowers == 4 && sp.preciousBlocks == 1, "scanBedShrine counts bookshelves, flowers, & diamond blocks");
+			check(sp.getMemoryMultiplier() == 3 && sp.getSweetBonusPct() == 15 && sp.getAnomalyBonusPct() == 12, "BedShrineProfile computes memory multiplier, Sweet bonus, & anomaly bonus");
+
+			// Deep Dream Souvenir roll (guaranteed non-null within 40 rolls at Layer 4 with precious shrine)
+			ItemStack souvenir = null;
+			for(int si = 0; si < 40 && souvenir == null; ++si) {
+				souvenir = InbedevSaveManager.rollDreamSouvenir(rng, InbedevSaveManager.CATEGORY_SWEET, 4, sp);
+			}
+			check(souvenir != null, "Deep Layer 4 Sweet Dream rolls a rare Indev souvenir");
+
+			// Nightmare Giant & Liminal Anomaly placement on generated Hell dream
+			World hellW = preloader.generateDreamWorldSilent(3, 0, 0, 1, "Nightmare");
+			check(preloader.trySpawnNightmareGiant(hellW) && hellW.entitiesInLevelList(net.minecraft.game.entity.monster.EntityGiantZombie.class) >= 1, "Nightmare spawns forgotten Indev Giant Zombie");
+			check(preloader.placeLiminalAnomaly(hellW, 1), "Liminal anomaly places cleanly on dream terrain");
+
+			// Pinning & origin metadata (bed color & deepest layer) + Show: Pinned filter
+			InbedevSaveManager.updateDreamStatsForFolder(sweetEntry.folder, sweetEntry.category, sweetEntry.origin, sweetEntry.worldDesc, "128x128x64", 74400L, "Yellow", 3);
+			check(InbedevSaveManager.toggleDreamPin(sweetEntry) && sweetEntry.pinned, "toggleDreamPin pins dream");
+			List pinnedOnly = InbedevSaveManager.listDayDreamEntries(tempGameDir, false, InbedevSaveManager.FILTER_PINNED);
+			check(pinnedOnly.size() == 1, "Show: Pinned filter returns strictly 1 pinned dream (got " + pinnedOnly.size() + ")");
+			InbedevSaveManager.DreamEntry pe = (InbedevSaveManager.DreamEntry)pinnedOnly.get(0);
+			check(pe.pinned && "Yellow".equals(pe.bedColorLabel) && pe.deepestLayer == 3, "Pinned flag, origin bed color, & deepest layer persisted in meta.txt");
+			System.out.println("[PASS] Wool blending (all 16 colors), music depth pitch, time dilation, Dream Shrines, Souvenirs, Nightmare Giants, Anomalies, & Pinning");
 		} finally {
 			deleteRecursive(tempGameDir);
 		}

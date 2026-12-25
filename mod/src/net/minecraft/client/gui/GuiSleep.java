@@ -25,6 +25,9 @@ public final class GuiSleep extends GuiScreen {
 
 	private void wakeUpEarly() {
 		if(this.mc != null && this.mc.thePlayer != null && this.mc.thePlayer.isPlayerSleeping()) {
+			if(this.mc.thePlayer.getSleepTimer() >= 92) {
+				return;
+			}
 			this.mc.thePlayer.wakeUpPlayer(true, false);
 		} else if(this.mc != null) {
 			this.mc.displayGuiScreen((GuiScreen)null);
@@ -37,6 +40,8 @@ public final class GuiSleep extends GuiScreen {
 			if(this.mc != null) {
 				this.mc.displayGuiScreen((GuiScreen)null);
 			}
+		} else if(!this.controlList.isEmpty()) {
+			((GuiButton)this.controlList.get(0)).enabled = this.mc.thePlayer.getSleepTimer() < 92;
 		}
 
 	}
